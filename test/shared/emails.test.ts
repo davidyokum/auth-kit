@@ -82,17 +82,26 @@ describe('the words (Card Studio mailHTML; REPORT §5.2)', () => {
     expect(email.subject).toBe('Jordan Lee invited you to Example Reports');
     expect(email.preheader).toBe('Accept by Friday, October 23. No password needed.');
     expect(email.text).toContain('Jordan Lee gave you access to Example Reports. Your role: Member.');
-    expect(email.text).toContain('1. Go to https://reports.example.org/sign-in?first=1#email=sam%40example.org');
-    expect(email.text).toContain('2. Check that it shows sam@example.org, then choose Email me a code.');
+    expect(email.text).toContain('1. Go to https://reports.example.org/sign-in?first=1');
+    expect(email.text).not.toContain('#email=');
+    expect(email.text).toContain('2. Enter sam@example.org, then choose Email me a code.');
     expect(email.text).toContain('3. Enter the 8-digit code we email you, then set up a passkey so signing in next time takes a second.');
     expect(email.text).toContain('This invitation expires on Friday, October 23 at 5:00 PM Eastern.');
     expect(email.text).toContain('Example Reports will never ask for a password or code by phone, email, or text.');
-    expect(email.replyTo).toEqual(['jordan@example.org']);
+    expect(email.replyTo).toBeUndefined();
+  });
+
+  it('omits raw inviter email addresses when the inviter has no display name', () => {
+    const email = inviteEmail(OSBM, { email: 'sam@example.org', expiresAt: AT, invitedBy: { email: 'owner@gmail.com' }, roleLabel: 'Member' });
+    expect(email.subject).toBe('You’re invited to Example Reports');
+    expect(email.text).not.toContain('owner@gmail.com');
+    expect(email.html).not.toContain('owner@gmail.com');
+    expect(email.replyTo).toBeUndefined();
   });
 
   it('a Simple site’s invite (ADR 0029) says the emailed code is all there is', () => {
     const email = inviteEmail(OSBM, { email: 'sam@example.org', expiresAt: AT, signInMode: 'simple' });
-    expect(email.text).toContain('2. Check that it shows sam@example.org, then choose Email me a code.');
+    expect(email.text).toContain('2. Enter sam@example.org, then choose Email me a code.');
     expect(email.text).toContain('3. Enter the 8-digit code we email you. That’s all: there’s no password or app to set up.');
     expect(email.text).not.toMatch(/passkey|authenticator/i);
     expect(inviteEmail(OSBM, { email: 'sam@example.org', expiresAt: AT, signInMode: 'full' }).text).toContain('then set up a passkey');

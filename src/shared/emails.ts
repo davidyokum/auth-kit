@@ -342,14 +342,14 @@ export interface InviteEmailContent {
 }
 
 /**
- * The sign-in URL with `first=1` added (kept as given if it doesn't parse), and, given the invitee's
- * address, `#email=` so the card fills it in. The fragment never reaches a server or its logs.
+ * The sign-in URL with `first=1` added (kept as given if it doesn't parse). We deliberately omit
+ * `#email=<recipient>` from invite links because embedding the target's address in a sign-in URL
+ * triggers Microsoft Defender Safe Links credential-harvesting filters on government tenants.
  */
-export function firstVisitUrl(signInUrl: string, email?: string): string {
+export function firstVisitUrl(signInUrl: string, _email?: string): string {
   try {
     const u = new URL(signInUrl);
     u.searchParams.set('first', '1');
-    if (email?.trim()) u.hash = new URLSearchParams({ email: email.trim() }).toString();
     return u.toString();
   } catch {
     return signInUrl;
@@ -357,15 +357,15 @@ export function firstVisitUrl(signInUrl: string, email?: string): string {
 }
 
 function inviterName(by: InviteEmailContent['invitedBy']): string | undefined {
-  return by?.name?.trim() || by?.email?.trim() || undefined;
+  const name = by?.name?.trim();
+  return name && !name.includes('@') ? name : undefined;
 }
 
 /** The invite (Card Studio's `mailHTML('invite')`, REPORT §5.2a), and the approved request (§5.2j). */
 export function inviteEmail(site: EmailSite, input: InviteEmailContent): RenderedEmail {
   const who = inviterName(input.invitedBy);
-  // `?first=1#email=`: the card fills in the address and Continue is "Email me a code" (register A5a),
-  // the invitee's only way in.
-  const url = firstVisitUrl(site.signInUrl, input.email);
+  // `?first=1`: the card leads with "Email me a code" (register A5a), the invitee's only way in.
+  const url = firstVisitUrl(site.signInUrl);
   const subject = input.approved
     ? `${who ?? 'Someone'} approved your request for ${site.siteName}`
     : who
@@ -379,12 +379,12 @@ export function inviteEmail(site: EmailSite, input: InviteEmailContent): Rendere
       : who
         ? p(`${who} gave you access to ${site.siteName}. Your role: `, strong(role), '.')
         : p(`You’ve been given access to ${site.siteName}. Your role: `, strong(role), '.');
-  const replyTo = input.invitedBy?.email ? [input.invitedBy.email] : undefined;
+  // Keep Reply-To unset so the mailer uses the site's same-domain help address instead of the
+  // inviter's personal/external email (which trips Exchange Online Protection BEC/phish filters).
   return renderEmail({
     site,
     subject,
     preheader: `Accept by ${clockDate(input.expiresAt, site)}. No password needed.`,
-    ...(replyTo !== undefined && { replyTo }),
     blocks: [
       { kind: 'heading', text: `You’re invited to ${site.siteName}` },
       first,
@@ -393,7 +393,7 @@ export function inviteEmail(site: EmailSite, input: InviteEmailContent): Rendere
         title: 'To accept',
         items: [
           ['Go to ', link(url)],
-          ['Check that it shows ', strong(input.email), ', then choose ', strong('Email me a code'), '.'],
+          ['Enter ', strong(input.email), ', then choose ', strong('Email me a code'), '.'],
           [
             input.signInMode === 'simple'
               ? 'Enter the 8-digit code we email you. That’s all: there’s no password or app to set up.'
