@@ -4,6 +4,15 @@ All notable changes to auth-kit. Versions follow [Semantic Versioning](https://s
 
 From 0.1.21, every section opens with its release line, which sites' upgrade PRs read ([ADR 0030](docs/decisions/0030-upgrades-by-pull-request.md)): `Upgrade: patch|minor|major. Site steps: none|see Migration. Security: none|<what it fixes>.` A **patch** needs nothing from a site and merges on its own there once checks pass. Anything a site must do (copy a file, new CSS, a prop, a setting) makes it at least a **minor**, with a `### Migration` section. `scripts/check-changelog.mjs` holds every section to it.
 
+## [0.1.21-alpha.5] - 2026-12-03
+
+Upgrade: patch. Site steps: none. Security: none.
+
+### Fixed
+
+- **Mode-aware no-account guidance on `SignIn` code and help screens (`src/client/SignIn.tsx`, `src/client/SignUp.tsx`, `src/client/copy.ts`)**: On `domains`, `open`, and `request` sites, the "Check your email" (`email-code`), "How do you want to sign in?" (`choose`), and "Didn’t get a code?" (`help` / `code`) screens now clearly explain that sign-in only emails codes to existing accounts and link directly to **Create an account** or **Request access**—handing the typed email address over via `sessionStorage` so `SignUp` pre-fills it automatically without putting it in the URL. Parity (ADR 0018) and `invite`-only screens are unchanged.
+- **Invite email deliverability against Microsoft Defender / Exchange Online Protection (`src/shared/emails.ts`)**: Kept invite `Reply-To` aligned on the site's help address, omitted raw inviter email addresses from subjects and opening lines when no human display name is set, and dropped the `#email=` fragment from `firstVisitUrl()` (keeping `?first=1`).
+
 ## [0.1.21-alpha.4] - 2026-11-28
 
 Upgrade: patch. Site steps: none. Security: none.

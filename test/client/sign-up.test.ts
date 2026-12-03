@@ -356,4 +356,11 @@ describe('SignUp: the code and after', () => {
     await heading('Create your account');
     expect(within(root()).getByLabelText<HTMLInputElement>('Email address').value).toBe('ada@example.org');
   });
+
+  it('prefills the email handed off from the sign-in screen via sessionStorage and clears it once read', async () => {
+    window.sessionStorage.setItem('auth-kit:request-access-email', 'erick@example.org');
+    setup();
+    await waitFor(() => expect(within(root()).getByLabelText<HTMLInputElement>('Email address').value).toBe('erick@example.org'));
+    expect(window.sessionStorage.getItem('auth-kit:request-access-email')).toBeNull();
+  });
 });

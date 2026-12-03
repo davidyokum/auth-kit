@@ -123,9 +123,16 @@ function copyTexts(): Text[] {
   const topics = copy.TROUBLE.rows.map(([topic]) => topic);
   for (const c of CONTEXTS) {
     for (const topic of topics) {
-      for (const [securityNotices, simple] of [[false, false], [true, false], [false, true]] as const) {
-        const screen = copy.helpScreen(topic, c, { securityNotices, simple });
-        const where = `helpScreen(${topic}, ${c.theme.family}${c.ownerName ? '' : ', no owner'}${simple ? ', simple' : ''})`;
+      for (const [securityNotices, simple, accountCreationMode] of [
+        [false, false, undefined],
+        [true, false, undefined],
+        [false, false, 'domains'],
+        [false, false, 'request'],
+        [false, true, undefined],
+        [false, true, 'request'],
+      ] as const) {
+        const screen = copy.helpScreen(topic, c, { securityNotices, simple, ...(accountCreationMode ? { accountCreationMode } : {}) });
+        const where = `helpScreen(${topic}, ${c.theme.family}${c.ownerName ? '' : ', no owner'}${simple ? ', simple' : ''}${accountCreationMode ? `, ${accountCreationMode}` : ''})`;
         for (const text of [screen.heading, screen.intro, screen.after, screen.button?.label, ...(screen.steps ?? []).map(copy.plain)]) {
           if (text !== undefined) out.push({ where, text });
         }

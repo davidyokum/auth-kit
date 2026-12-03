@@ -696,10 +696,15 @@ export function SignIn(props: SignInProps) {
       handler();
     });
 
+  const handOffEmail = () => {
+    const trimmed = email.trim();
+    if (trimmed) driver.handOffEmail(trimmed);
+  };
+  const requestAccessLink = driver.act('request-access', handOffEmail);
+  const signUpLink = driver.act('create-account', handOffEmail);
+
   function accessLine(): ReactNode {
     const line = (children: ReactNode) => <p {...slot(classNames, 'access')}>{children}</p>;
-    const requestAccessLink = driver.act('request-access');
-    const signUpLink = driver.act('create-account');
     const needAccess = act('need-access', () => go({ name: 'access-help' }));
     switch (accountCreation.mode) {
       case 'request':
@@ -775,6 +780,7 @@ export function SignIn(props: SignInProps) {
       );
       break;
     case 'choose': {
+      if (!props.reauth && accountCreation.mode !== 'invite') bottom.access = accessLine();
       const wayPasskey = act('use-passkey', () => startPasskey());
       const wayPassword = act('use-password', () => go({ name: 'password', challenge: false }));
       const wayCode = act('send-email-code', sendEmailCode);
@@ -1001,6 +1007,23 @@ export function SignIn(props: SignInProps) {
             classNames={classNames}
           />
           <Text classNames={classNames}>{simple ? SIMPLE_SIGN_IN.codeHelp : SIGN_IN.codeHelp}</Text>
+          {!props.reauth && (accountCreation.mode === 'domains' || accountCreation.mode === 'open') ? (
+            <Text classNames={classNames}>
+              <strong>{SIGN_IN.codeNoAccountLead}</strong> {SIGN_IN.codeNoAccountBody}{' '}
+              <a href={signUpHref} onClick={signUpLink} {...tagged(signUpLink)} {...slot(classNames, 'link')}>
+                {ACCESS_LINE.createAccount}
+              </a>
+              {accountCreation.mode === 'domains' ? ACCESS_LINE.withDomains(domainsInWords(accountCreation.domains)) : '.'}
+            </Text>
+          ) : !props.reauth && accountCreation.mode === 'request' ? (
+            <Text classNames={classNames}>
+              <strong>{SIGN_IN.codeNoAccountRequestLead}</strong> {SIGN_IN.codeNoAccountBody}{' '}
+              <a href={requestAccessHref} onClick={requestAccessLink} {...tagged(requestAccessLink)} {...slot(classNames, 'link')}>
+                {ACCESS_LINE.requestAccess}
+              </a>
+              .
+            </Text>
+          ) : null}
         </form>
       );
       break;
@@ -1306,7 +1329,8 @@ export function SignIn(props: SignInProps) {
       break;
     case 'help': {
       // The promise ahead of time only where the site says it mounted the notice route (L5; ADR 0024).
-      const screen = helpScreen(view.topic, c, { securityNotices: notices?.mounted === true, simple });
+      const screen = helpScreen(view.topic, c, { securityNotices: notices?.mounted === true, simple, accountCreationMode: accountCreation.mode });
+      if (view.topic === 'code' && !props.reauth && accountCreation.mode !== 'invite') bottom.access = accessLine();
       const contact = contactLines(c, { teams: screen.teams === true, simple });
       const action = screen.button;
       const runAction = () => {

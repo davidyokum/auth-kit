@@ -118,6 +118,12 @@ export function SignUp(props: SignUpProps) {
   const [resendReady, setResendReady] = useState(init?.resendReady ?? true);
   useFocusOnViewChange(rootRef, view.name);
 
+  // "Create an account" on the sign-in screen hands the typed address over (never in the URL).
+  useEffect(() => {
+    const handed = driver.takeHandedOffEmail();
+    if (handed) setEmail((e) => e || handed);
+  }, [driver]);
+
   useEffect(() => {
     if (resendReady) return;
     const timer = setTimeout(() => setResendReady(true), 30_000);

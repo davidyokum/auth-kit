@@ -156,12 +156,23 @@ describe('the invite email for one item', () => {
       siteName: 'Example Reports',
       signInUrl: 'https://reports.example.org/sign-in',
       expiresAt: new Date('2026-10-24T12:00:00.000Z'),
-      item: { noun: 'project', name: 'Q3 plan', role: 'reader', invitedBy: 'ann@example.org' },
+      item: { noun: 'project', name: 'Q3 plan', role: 'reader', invitedBy: 'Ann Lee' },
     });
-    expect(email.subject).toBe('ann@example.org invited you to Example Reports');
-    expect(email.text).toContain('ann@example.org added you to the project “Q3 plan” as Reader.');
+    expect(email.subject).toBe('Ann Lee invited you to Example Reports');
+    expect(email.text).toContain('Ann Lee added you to the project “Q3 plan” as Reader.');
     expect(email.html).toContain('added you to <strong>the project “Q3 plan”</strong> as Reader.');
     expect(email.text).toContain('This invitation expires on Saturday, October 24 at 8:00 AM Eastern.');
     expect(`${email.text}${email.html}`).not.toMatch(/\{####\}|project:/);
+
+    const rawEmailInviter = renderInviteEmail({
+      email: 'new@example.com',
+      name: 'Nia',
+      siteName: 'Example Reports',
+      signInUrl: 'https://reports.example.org/sign-in',
+      expiresAt: new Date('2026-10-24T12:00:00.000Z'),
+      item: { noun: 'project', name: 'Q3 plan', role: 'reader', invitedBy: 'ann@example.org' },
+    });
+    expect(rawEmailInviter.subject).toBe('You’re invited to Example Reports');
+    expect(rawEmailInviter.text).not.toContain('ann@example.org');
   });
 });

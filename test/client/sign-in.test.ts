@@ -1895,3 +1895,64 @@ describe('Simple sign-in: code only (ADR 0029)', () => {
     expect(() => setup({ signIn: { mode: 'code' } as never })).toThrow(/signIn.mode must be 'full' or 'simple'/);
   });
 });
+
+describe('no-account guidance on email-code, choose, and code help screens', () => {
+  const words = () => root().textContent ?? '';
+
+  it('on domains mode, email-code, choose, and "Didn’t get a code?" point new visitors to Create an account and hand off the typed email', async () => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    auth.signIn.mockResolvedValue(CODE_SENT);
+    const { user } = setup({ accountCreation: { mode: 'domains', domains: ['example.org'] } });
+    await enterEmail(user, 'erick@example.org');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await heading('How do you want to sign in?');
+    expect(screen.getByRole('link', { name: 'Create an account' }).getAttribute('href')).toBe('/sign-up');
+
+    await user.click(screen.getByRole('button', { name: 'Email me a code' }));
+    await heading('Check your email');
+    expect(words()).toContain('Haven’t created an account yet?');
+    expect(words()).toContain('Sign in only emails codes to existing accounts.');
+    const createLink = screen.getByRole('link', { name: 'Create an account' });
+    expect(createLink.getAttribute('href')).toBe('/sign-up');
+
+    await user.click(screen.getByRole('button', { name: 'Help signing in' }));
+    await heading('Trouble signing in?');
+    await user.click(screen.getByRole('button', { name: 'I didn’t get a code' }));
+    await heading('Didn’t get a code?');
+    expect(words()).toContain('Haven’t created an account yet? Sign in only emails codes to existing accounts. Create an account first.');
+    const helpCreateLink = screen.getByRole('link', { name: 'Create an account' });
+    helpCreateLink.addEventListener('click', (e) => e.preventDefault());
+    await user.click(helpCreateLink);
+    expect(window.sessionStorage.getItem('auth-kit:request-access-email')).toBe('erick@example.org');
+  });
+
+  it('on request mode, email-code and "Didn’t get a code?" link to Request access', async () => {
+    window.localStorage.clear();
+    auth.signIn.mockResolvedValue(CODE_SENT);
+    const { user } = setup({ accountCreation: { mode: 'request' } });
+    await enterEmail(user, 'new@example.org');
+    await user.click(screen.getByRole('button', { name: 'Email me a code instead' }));
+    await heading('Check your email');
+    expect(words()).toContain('Don’t have an account yet?');
+    expect(screen.getByRole('link', { name: 'Request access' }).getAttribute('href')).toBe('/request-access');
+  });
+
+  it('on invite mode or step-up reauth, email-code omits the self-service no-account prompt', async () => {
+    window.localStorage.clear();
+    auth.signIn.mockResolvedValue(CODE_SENT);
+    const first = setup({ accountCreation: { mode: 'invite' } });
+    await enterEmail(first.user, 'ada@example.org');
+    await first.user.click(screen.getByRole('button', { name: 'Email me a code instead' }));
+    await heading('Check your email');
+    expect(words()).not.toContain('Haven’t created an account yet?');
+    expect(words()).not.toContain('Don’t have an account yet?');
+    cleanup();
+
+    const reauth = setup({ accountCreation: { mode: 'domains', domains: ['example.org'] }, reauth: true });
+    await waitFor(() => expect(emailField().value).toBe('ada@example.org'));
+    await reauth.user.click(screen.getByRole('button', { name: 'Email me a code instead' }));
+    await heading('Check your email');
+    expect(words()).not.toContain('Haven’t created an account yet?');
+  });
+});

@@ -184,7 +184,7 @@ describe('approveRequest', () => {
     expect(sent[0]).toMatchObject({ approved: true, invitedBy: { name: 'Jordan Lee', email: 'jordan@example.org' } });
     const email = renderInviteEmail(sent[0]!);
     expect(email.subject).toBe('Jordan Lee approved your request for Example Reports');
-    expect(email.replyTo).toEqual(['jordan@example.org']);
+    expect(email.replyTo).toBeUndefined();
   });
 });
 

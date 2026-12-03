@@ -7,6 +7,7 @@
  * House style: the Oxford comma in every series (register P8); clock times; second person; no blame.
  * Field errors are imperatives without a full stop ("Enter your email address"), as GOV.UK writes them.
  */
+import type { AccountCreationMode } from '../shared/account-creation.js';
 import type { AuthTheme } from '../themes/index.js';
 
 /** What the words depend on. */
@@ -137,6 +138,12 @@ export const SIGN_IN = {
   codeLabel: '8-digit code',
   codeResent: (at: string) => `We sent a new code at ${at}. Use the newest one.`,
   codeHelp: 'No email after a minute? Check your junk folder, then send a new code. Accounts with an authenticator app can’t get emailed codes. Use your password or passkey instead.',
+  /** Under `codeHelp` on sign-up sites (`domains` or `open`), paired with `ACCESS_LINE.createAccount`. */
+  codeNoAccountLead: 'Haven’t created an account yet?',
+  /** Under `codeHelp` on request-access sites, paired with `ACCESS_LINE.requestAccess`. */
+  codeNoAccountRequestLead: 'Don’t have an account yet?',
+  /** Explains why no code arrives before an account exists (same for every address; ADR 0018). */
+  codeNoAccountBody: 'Sign in only emails codes to existing accounts.',
 
   newPasswordHeading: 'Choose a new password',
   newPasswordIntro: 'Your temporary password worked. Now choose your own.',
@@ -277,8 +284,8 @@ export interface HelpScreen {
 }
 
 /** The help screens (Card Studio v4's HELP; David, 2026-10-18: the site helps only with the account on this site). */
-export function helpScreen(topic: HelpTopic, c: CopyContext, options: { securityNotices?: boolean; simple?: boolean } = {}): HelpScreen {
-  if (options.simple === true) return simpleHelpScreen(topic, c);
+export function helpScreen(topic: HelpTopic, c: CopyContext, options: { securityNotices?: boolean; simple?: boolean; accountCreationMode?: AccountCreationMode } = {}): HelpScreen {
+  if (options.simple === true) return simpleHelpScreen(topic, c, options);
   const itDesk = c.theme.help.itDesk;
   // Who helps when the device or browser itself isn't working (personal sites: the device maker).
   const devDesk = c.theme.help.devDesk;
@@ -312,17 +319,25 @@ export function helpScreen(topic: HelpTopic, c: CopyContext, options: { security
         ],
         after: `We can reset your ${site} account, but we can’t help with the app itself. For that, try the app’s own help, or ${itDesk}. Saved a passkey? You can still sign in with it.`,
       };
-    case 'code':
+    case 'code': {
+      const accountStep: Rich[] =
+        options.accountCreationMode === 'domains' || options.accountCreationMode === 'open'
+          ? [['Haven’t created an account yet? Sign in only emails codes to existing accounts. Create an account first.']]
+          : options.accountCreationMode === 'request'
+            ? [['Don’t have an account yet? Sign in only emails codes to existing accounts. Request access first.']]
+            : [];
       return {
         heading: 'Didn’t get a code?',
         steps: [
           [`Wait a minute.${c.theme.family === 'osbm' ? ' State email screens messages, which can add a short delay.' : ''}`],
           [`Check your junk or quarantine folder for an email from ${site}.${c.theme.family === 'personal' ? '' : ` If it’s held in quarantine, ${itDesk} can release it.`}`],
           [`Send a new code and use the newest one. It works for ${minutes(c)}.`],
+          ...accountStep,
         ],
         after: 'Accounts with an authenticator app can’t get emailed codes. Use your password and authenticator code, or your passkey.',
         button: { label: 'Send a new code', action: 'resend-code' },
       };
+    }
     case 'email':
       return {
         heading: 'Can’t get into your email?',
@@ -342,7 +357,7 @@ export function helpScreen(topic: HelpTopic, c: CopyContext, options: { security
 }
 
 /** The help screens on a Simple site (ADR 0029): codes only, nothing about passkeys, passwords, or authenticators. */
-function simpleHelpScreen(topic: HelpTopic, c: CopyContext): HelpScreen {
+function simpleHelpScreen(topic: HelpTopic, c: CopyContext, options: { accountCreationMode?: AccountCreationMode } = {}): HelpScreen {
   const itDesk = c.theme.help.itDesk;
   const site = c.siteName;
   switch (topic) {
@@ -353,6 +368,9 @@ function simpleHelpScreen(topic: HelpTopic, c: CopyContext): HelpScreen {
           [`Wait a minute.${c.theme.family === 'osbm' ? ' State email screens messages, which can add a short delay.' : ''}`],
           [`Check your spam or junk folder for an email from ${site}.${c.theme.family === 'personal' ? '' : ` If it’s held in quarantine, ${itDesk} can release it.`}`],
           [`Send a new code and use the newest one. It works for ${minutes(c)}.`],
+          ...(options.accountCreationMode === 'request'
+            ? [['Don’t have an account yet? Sign in only emails codes to existing accounts. Request access first.']]
+            : []),
         ],
         after: `Still nothing? Make sure you typed the address ${team(c)} invited.`,
         button: { label: 'Send a new code', action: 'resend-code' },
