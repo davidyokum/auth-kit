@@ -117,3 +117,212 @@ ${phoneRules('[data-auth-kit-device="phone"] ')}
 @media (prefers-reduced-motion: no-preference) { :where([data-auth-kit] [data-auth-kit-slot="wait"] svg) { animation: ak-pulse 1.6s ease-in-out infinite; } }
 @keyframes ak-pulse { 50% { opacity: 0.45; } }
 `.trim();
+
+/**
+ * Optional styles for `<AccountProfileCard />` and `<RoleUpgradeRequestCard />` (`auth-kit/client/styles.css`).
+ * Zero unlayered resets; strictly scoped to `.ak-profile-*` and `.ak-upgrade-*`.
+ */
+export const accountProfileStyles = `
+.ak-profile-card,
+.ak-upgrade-card {
+  --akp-bg: var(--surface, #f8fafc);
+  --akp-card-bg: var(--bg, #ffffff);
+  --akp-ink: var(--text, #0f172a);
+  --akp-muted: var(--muted, #475569);
+  --akp-border: var(--border, #cbd5e1);
+  --akp-accent: var(--accent, #1f5fbf);
+  --akp-danger: var(--danger, #b91c1c);
+  background: var(--akp-card-bg);
+  color: var(--akp-ink);
+  border: 1px solid var(--akp-border);
+  border-radius: 10px;
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+}
+.ak-profile-head,
+.ak-upgrade-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ak-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.ak-profile-meta {
+  min-width: 0;
+}
+.ak-profile-heading {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--akp-ink);
+}
+.ak-profile-sub {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  color: var(--akp-muted);
+  overflow-wrap: anywhere;
+}
+.ak-profile-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ak-profile-form {
+  display: grid;
+  gap: 14px;
+}
+.ak-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 600px) {
+  .ak-profile-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.ak-profile-field {
+  display: grid;
+  gap: 5px;
+  font-size: 0.875rem;
+}
+.ak-profile-field-wide {
+  grid-column: 1 / -1;
+}
+.ak-profile-field > span {
+  font-weight: 600;
+  color: var(--akp-ink);
+}
+.ak-profile-field input,
+.ak-profile-field textarea {
+  font: inherit;
+  font-size: 0.95rem;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--akp-border);
+  background: var(--akp-card-bg);
+  color: var(--akp-ink);
+}
+.ak-profile-field input:focus-visible,
+.ak-profile-field textarea:focus-visible,
+.ak-profile-btn:focus-visible,
+.ak-profile-submit:focus-visible {
+  outline: 2.5px solid var(--akp-accent);
+  outline-offset: 2px;
+}
+.ak-profile-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ak-profile-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--akp-muted);
+}
+.ak-profile-btn,
+.ak-profile-submit {
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 8px 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ak-profile-btn {
+  border: 1px solid var(--akp-border);
+  background: var(--akp-card-bg);
+  color: var(--akp-ink);
+}
+.ak-profile-btn:hover:not(:disabled) {
+  background: var(--akp-bg);
+}
+.ak-profile-btn-quiet {
+  color: var(--akp-muted);
+}
+.ak-profile-submit {
+  border: 0;
+  background: var(--akp-accent);
+  color: #ffffff;
+}
+.ak-profile-submit:disabled,
+.ak-profile-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.ak-profile-error,
+.ak-profile-field-error {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--akp-danger);
+}
+.ak-profile-status-ok {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ok, #15803d);
+}
+.ak-upgrade-choices {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.ak-upgrade-legend {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--akp-ink);
+  margin-bottom: 4px;
+}
+.ak-upgrade-role-grid {
+  display: grid;
+  gap: 8px;
+}
+.ak-upgrade-role-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--akp-border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.ak-upgrade-role-option[data-selected="true"] {
+  border-color: var(--akp-accent);
+  background: color-mix(in srgb, var(--akp-accent) 6%, transparent);
+}
+.ak-upgrade-role-body {
+  display: grid;
+  gap: 2px;
+  font-size: 0.88rem;
+}
+.ak-upgrade-role-body span {
+  color: var(--akp-muted);
+  font-size: 0.82rem;
+}
+.ak-upgrade-pending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--akp-bg);
+  border: 1px solid var(--akp-border);
+}
+`.trim();

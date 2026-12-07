@@ -32,7 +32,14 @@ for (const [name, path] of Object.entries(bins)) {
 // Files the package loads by path rather than through an export: the Lambda bundles its CDK
 // constructs deploy (auth-kit/admin/cdk's InviteExpirySweep, UnverifiedAccountSweep, AccessRequestDigest),
 // and the third-party notices the icons need.
-for (const path of ['dist/lambda/invite-expiry/index.mjs', 'dist/lambda/unverified-sweep/index.mjs', 'dist/lambda/access-request-digest/index.mjs', 'THIRD_PARTY_NOTICES.md']) {
+for (const path of [
+  'dist/admin/styles.css',
+  'dist/client/styles.css',
+  'dist/lambda/invite-expiry/index.mjs',
+  'dist/lambda/unverified-sweep/index.mjs',
+  'dist/lambda/access-request-digest/index.mjs',
+  'THIRD_PARTY_NOTICES.md',
+]) {
   if (!files.has(path)) problems.push(`${path} (deployed by auth-kit/admin/cdk) isn't in the tarball`);
 }
 for (const file of files) {

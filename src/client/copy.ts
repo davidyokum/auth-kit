@@ -632,3 +632,48 @@ export const ERRORS = {
     `We couldn’t reach the sign-in service. Check your connection and try again.${c?.helpAddress ? ` If it keeps happening, email ${c.helpAddress}.` : ''}`,
   unknown: 'Something went wrong. Try again in a moment.',
 } as const;
+
+// ---- Self-service profile & operational role upgrades -------------------------------------------
+
+export const PROFILE = {
+  heading: 'Profile & photo',
+  uploadPhoto: 'Upload photo',
+  replacePhoto: 'Replace photo',
+  removePhoto: 'Remove',
+  firstNameLabel: 'First name',
+  lastNameLabel: 'Last name',
+  titleLabel: 'Title or team (optional)',
+  photoHint: 'Photos are cropped to 160×160 and stripped of camera metadata before upload.',
+  saving: 'Saving…',
+  saveButton: 'Save profile',
+  saved: 'Profile saved.',
+  firstNameRequired: 'Enter your first name so teammates know who saved changes.',
+  networkError: 'Could not reach the server. Check your connection and try again.',
+  avatarGenericError: 'Could not crop selected photo.',
+  avatarBadType: 'Choose a PNG, JPEG, or WebP image file.',
+  avatarTooLarge: 'Choose an image smaller than 12 MB.',
+  avatarDecodeError: 'Could not decode that image. Use a standard JPEG, PNG, or WebP photo.',
+  avatarInvalidDimensions: 'Selected image has invalid dimensions.',
+  avatarCanvasUnavailable: 'Browser canvas unavailable for image cropping.',
+  avatarCropTooLarge: 'Cropped image is still too large. Choose a simpler photo.',
+} as const;
+
+export const ROLE_UPGRADE = {
+  heading: 'Workspace access',
+  currentRolePrefix: 'Current role:',
+  organizationLabelDefault: 'Team or organization (optional)',
+  requestedRoleLegend: 'Requested role',
+  reasonLabel: 'What access do you need and why?',
+  adminHint: 'Site administrators review upgrade requests under People.',
+  submitButton: 'Request role upgrade',
+  submitting: 'Submitting…',
+  withdrawButton: 'Withdraw request',
+  withdrawing: 'Working…',
+  pendingPrefix: 'Pending request for',
+  selectRoleError: 'Select the role you want to request.',
+  reasonTooShortError: 'Add a brief explanation of what work requires this access.',
+  submitNetworkError: 'Could not submit your request. Check your connection and try again.',
+  withdrawNetworkError: 'Could not withdraw request right now.',
+  declinedNotice: (roleLabel: string, note?: string) =>
+    `Previous request for ${roleLabel} was not approved${note ? `: “${note}”` : '.'}`,
+} as const;

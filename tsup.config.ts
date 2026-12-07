@@ -1,5 +1,8 @@
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { defineConfig } from 'tsup';
+import { adminStyles } from './src/admin/ui/styles.js';
+import { accountProfileStyles, authKitStyles } from './src/client/styles.js';
 
 // Entries that are React client modules. Rollup's tree-shaking pass drops module-level directives,
 // so `'use client'` is put back after the build. `ribbon/index` stays WITHOUT `'use client'` so its
@@ -19,9 +22,20 @@ async function restoreUseClient(): Promise<void> {
     if (!/^chunk-.*\.js$/.test(name)) continue;
     const chunkPath = `dist/${name}`;
     const code = await readFile(chunkPath, 'utf8');
-    if (code.includes('function EnvironmentRibbon(') && !code.startsWith("'use client';")) {
+    if (
+      (code.includes('function EnvironmentRibbon(') || code.includes('function PersonAvatar(')) &&
+      !code.startsWith("'use client';")
+    ) {
       await writeFile(chunkPath, `'use client';\n${code}`);
     }
+  }
+  const cssOutputs: readonly [string, string][] = [
+    ['dist/admin/styles.css', `${adminStyles}\n`],
+    ['dist/client/styles.css', `${authKitStyles}\n\n${accountProfileStyles}\n`],
+  ];
+  for (const [outPath, css] of cssOutputs) {
+    await mkdir(dirname(outPath), { recursive: true });
+    await writeFile(outPath, css);
   }
 }
 

@@ -59,4 +59,20 @@ export const SITE_SETTING = {
   usageLedger: 'admin-usage-ledger',
   /** Optional custom welcome paragraph on outgoing invitation emails (`createInviteWelcomeStore`). */
   inviteWelcomeNote: 'invite-welcome-note',
+  /** Operational role upgrade request queue (`createRoleUpgradeRequestStore`). */
+  roleUpgradeRequests: 'admin-role-upgrade-requests',
+  /** Optional Admin-managed release notes / What's New announcements (`createReleaseNotesStore`). */
+  releaseNotes: 'admin-release-notes',
+  /** Prefix for cropped headshot binary records (`user-avatar:<24-char-hex-sha256>`). */
+  avatarPrefix: 'user-avatar:',
 } as const;
+
+const AVATAR_HASH_RE = /^[a-f0-9]{24}$/;
+
+/** Returns the `SiteSettingsTable` sort key (`sk`) for a 24-hex-char avatar SHA-256 hash. */
+export function userAvatarSettingKey(hash: string): string {
+  if (!AVATAR_HASH_RE.test(hash)) {
+    throw new Error('auth-kit: invalid avatar hash.');
+  }
+  return `${SITE_SETTING.avatarPrefix}${hash}`;
+}

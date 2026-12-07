@@ -1,6 +1,6 @@
 {
   "name": "auth-kit",
-  "version": "0.1.21-alpha.5",
+  "version": "0.2.0-alpha.1",
   "description": "Shared login and authorization for David Yokum's Amplify sites (passkey-first Cognito, server-side checks, admin module, localhost kit)",
   "license": "MIT",
   "author": "David Yokum",
@@ -68,6 +68,7 @@
       "types": "./dist/client/index.d.ts",
       "import": "./dist/client/index.js"
     },
+    "./client/styles.css": "./dist/client/styles.css",
     "./admin": {
       "types": "./dist/admin/index.d.ts",
       "import": "./dist/admin/index.js"
@@ -76,6 +77,7 @@
       "types": "./dist/admin/ui.d.ts",
       "import": "./dist/admin/ui.js"
     },
+    "./admin/styles.css": "./dist/admin/styles.css",
     "./admin/cdk": {
       "types": "./dist/admin/cdk.d.ts",
       "import": "./dist/admin/cdk.js"

@@ -12,10 +12,8 @@ import {
   type InviteMode,
   MEMBER_ROLE,
   OWNER_GROUP,
-  type PeopleAction,
   type RoleOption,
   checkPeopleAction,
-  grantableRoles,
   roleOptions,
   roleRank,
 } from '../guardrails.js';
@@ -30,17 +28,13 @@ import {
   ownerCountWarning,
   peopleActionDetails,
   roleLabel,
-  type PeopleActionDetail,
 } from '../copy.js';
 import { ADMIN_ROLE_RANK, OWNER_CHOICE_LABEL, ROLE_MATRIX, STANDARD_GROUPS, type SiteRole } from '../../shared/policy.js';
 import {
   PEOPLE_FORM_FIELDS as F,
-  PENDING_REQUESTS_SHOWN,
   INVITE_MANY_MAX,
   type InviteManyResult,
   type AccessRequestList,
-  type AccessRequestRow,
-  type ActionResult,
   type ActivityPage,
   type FormAction,
   type PeopleList,
@@ -48,72 +42,42 @@ import {
 } from '../types.js';
 import { parseInviteList } from '../invite-list.js';
 import { type SignInSettings, normalizeSignIn } from '../../shared/sign-in-mode.js';
+import {
+  ActionExplainer,
+  ActionResultMessage,
+  ReasonField,
+  allowedPeopleActions,
+  describePersonStatus,
+  formatShortDate,
+  type Viewer,
+} from './shared.js';
+import { PendingRequestsBadge } from './PendingRequestsPanel.js';
 
-export interface Viewer {
-  sub: string;
-  /** Live groups (from `requireCan(…, { live: true })`). */
-  groups: readonly string[];
-  /** Their capabilities, when the app's map differs from the standard one. */
-  capabilities?: readonly string[];
-}
-
-// ---- Shared pieces ------------------------------------------------------------------------------
-
-/** The result of an action, said plainly. Failures say whether anything changed. */
-export function ActionResultMessage({ result, stepUpHref }: { result: ActionResult | null; stepUpHref?: string }): ReactNode {
-  if (!result) return null;
-  if (result.ok) {
-    return (
-      <p className="ak-result ak-result-ok" role="status">
-        {result.message}
-      </p>
-    );
-  }
-  return (
-    <div className="ak-result ak-result-error" role="alert">
-      <p>{result.error}</p>
-      {result.code === 'step_up_required' && stepUpHref ? (
-        <p>
-          <a href={stepUpHref}>Sign in again to confirm</a>
-        </p>
-      ) : null}
-      {result.changed !== 'nothing' ? (
-        <p className="ak-result-changed">
-          {result.changed === 'yes' ? 'The change was made.' : 'Part of the change was made.'} The Activity page shows exactly which calls ran.
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-/** What a button does: what the screen says, the Cognito calls, and what lands now versus later. */
-export function ActionExplainer({ detail }: { detail: PeopleActionDetail }): ReactNode {
-  return (
-    <div className="ak-explain">
-      <p className="ak-says">{detail.says}</p>
-      <dl className="ak-timing">
-        <dt>Now</dt>
-        <dd>{detail.now}</dd>
-        {detail.later ? (
-          <>
-            <dt>Later</dt>
-            <dd>{detail.later}</dd>
-          </>
-        ) : null}
-        <dt>Cognito calls (after the intent is in the audit log)</dt>
-        <dd>
-          <ul className="ak-calls">
-            {detail.calls.map((c) => (
-              <li key={c}>
-                <code>{c}</code>
-              </li>
-            ))}
-          </ul>
-        </dd>
-      </dl>
-    </div>
-  );
-}
+export { AdminNav, type AdminNavItem, type AdminNavProps } from './AdminNav.js';
+export { PeopleWorkspace, type PeopleWorkspaceActions, type PeopleWorkspaceExtraTab, type PeopleWorkspaceProps } from './PeopleWorkspace.js';
+export { RoleMatrixPanel, type RoleMatrixPanelProps } from './RoleMatrixPanel.js';
+export { EditRequestsPanel, type EditRequestsPanelProps } from './EditRequestsPanel.js';
+export { ActivityWorkspace, type ActivityExtraTab, type ActivityWorkspaceProps } from './ActivityWorkspace.js';
+export { SettingsEmailsWorkspace, type SettingsEmailsWorkspaceProps } from './SettingsEmailsWorkspace.js';
+export { OverviewWorkspace, type OverviewWorkspaceProps } from './OverviewWorkspace.js';
+export { PendingRequestsBadge, PendingRequestsTable, type PendingRequestsTableProps } from './PendingRequestsPanel.js';
+export { ActionExplainer, ActionResultMessage, allowedPeopleActions, type Viewer } from './shared.js';
+export {
+  AdminChevronIcon,
+  AdminCheckIcon,
+  AdminCloseIcon,
+  AdminLockIcon,
+  AdminModalDialog,
+  AdminPopoverDisclosure,
+  AdminSegmentedControl,
+  AdminSelect,
+  AdminTabs,
+  AdminUntilFoundPanel,
+  type AdminSelectOption,
+  type AdminTabItem,
+} from './primitives.js';
+export { adminStyles } from './styles.js';
+export { PersonAvatar, type PersonAvatarProps } from '../../client/Avatar.js';
 
 function ActionForm(props: {
   action: FormAction;
@@ -136,19 +100,8 @@ function ActionForm(props: {
   );
 }
 
-function ReasonField({ required, label }: { required: boolean; label?: string }): ReactNode {
-  return (
-    <label className="ak-field">
-      <span>{label ?? (required ? 'Reason (goes in the audit log)' : 'Reason (optional; goes in the audit log)')}</span>
-      <input type="text" name={F.reason} required={required} minLength={required ? 3 : undefined} maxLength={500} autoComplete="off" />
-    </label>
-  );
-}
-
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '—' : d.toISOString().slice(0, 10);
-}
+const formatDate = formatShortDate;
+const statusText = describePersonStatus;
 
 // ---- People table -------------------------------------------------------------------------------
 
@@ -183,47 +136,7 @@ export interface PeopleTableProps {
   resourceAccess?: ReactNode;
 }
 
-function statusText(p: PersonRow): { label: string; note?: string } {
-  if (!p.enabled) return { label: 'Disabled', note: p.emailVerified ? 'Re-enabling restores member access only' : 'Invite revoked or expired' };
-  switch (p.invite.status) {
-    case 'accepted':
-      return { label: 'Active' };
-    case 'pending':
-      return { label: `Invited · expires ${formatDate(p.invite.expiresAt)}`, note: 'Hasn’t signed in yet' };
-    case 'expiring-soon':
-      return { label: `Invite expiring ${formatDate(p.invite.expiresAt)}`, note: 'Hasn’t signed in yet' };
-    case 'expired':
-      return { label: 'Invite expired', note: 'Disabled by the next expiry sweep' };
-    case 'disabled':
-      return { label: 'Disabled' };
-  }
-}
-
-/** Which actions this viewer may take on this person, as the server will judge them (it re-checks). */
-export function allowedPeopleActions(viewer: Viewer, person: PersonRow, ownerCount: number, appRoles: readonly string[] = []): PeopleAction[] {
-  const actor = {
-    sub: viewer.sub,
-    groups: viewer.groups,
-    ...(viewer.capabilities !== undefined && { capabilities: new Set(viewer.capabilities) }),
-  };
-  const target = { sub: person.sub, groups: person.groups, enabled: person.enabled, invite: person.invite.status };
-  const candidates: PeopleAction[] = person.enabled
-    ? ['changeRole', 'transferOwnership', 'resend', 'signOutEverywhere', 'disable']
-    : ['enable', 'delete'];
-  return candidates.filter((action) => {
-    // changeRole is offered when any role change would pass; the dialog narrows the choice.
-    const toRole = action === 'changeRole' ? (grantableRoles(viewer.groups).find((r) => r !== person.adminRole) ?? MEMBER_ROLE) : undefined;
-    return checkPeopleAction({
-      action,
-      actor,
-      target,
-      knownRoles: appRoles,
-      ownerCount,
-      ...(toRole !== undefined && { toRole }),
-      ...((action === 'changeRole' || action === 'transferOwnership') && { reason: 'precheck' }),
-    }).ok;
-  });
-}
+// Status/guard helpers (`describePersonStatus`, `allowedPeopleActions`) live in `./shared.js`.
 
 /** Everyone who can get in, with honest gaps: a failed load says why, and nothing missing shows as zero. */
 export function PeopleTable(props: PeopleTableProps): ReactNode {
@@ -962,30 +875,7 @@ export function ActivityLog(props: ActivityLogProps): ReactNode {
   );
 }
 
-// ---- Access requests (ADR 0023) -----------------------------------------------------------------
-
-/**
- * The People page's badge: how many requests wait. "—" (with the reason) when they couldn't be read,
- * never zero; nothing at all when there are none or the site takes no requests.
- */
-export function PendingRequestsBadge({ list }: { list: AccessRequestList }): ReactNode {
-  if (list.state === 'off') return null;
-  if (list.state === 'unavailable') {
-    return (
-      <span className="ak-badge ak-badge-unknown" title={list.reason}>
-        —<span className="ak-sr"> (pending requests couldn’t be read: {list.reason})</span>
-      </span>
-    );
-  }
-  const n = list.requests.length;
-  if (n === 0) return null;
-  return (
-    <span className="ak-badge" aria-label={`${n}${list.truncated ? ' or more' : ''} pending ${n === 1 ? 'request' : 'requests'}`}>
-      {n}
-      {list.truncated ? '+' : ''}
-    </span>
-  );
-}
+// ---- Access requests (`PendingRequestsBadge` & `PendingRequestsTable` imported from `./PendingRequestsPanel.js`) ----
 
 export interface PeoplePageTabsProps {
   /** The People list (`PeopleTable`, `InviteForm`). */
@@ -1037,160 +927,7 @@ export function PeoplePageTabs(props: PeoplePageTabsProps): ReactNode {
   );
 }
 
-export interface PendingRequestsTableProps {
-  list: AccessRequestList;
-  viewer: Viewer;
-  /** `declineRequests` is "Decline all shown": one call, one audit entry, and nobody is told. */
-  actions: { approveRequest: FormAction; declineRequest: FormAction; declineRequests: FormAction };
-  /** The app's own roles, offered after the admin roles. */
-  appRoles?: readonly string[];
-  /** The site sends "Your request wasn’t approved" (`notifyOnDecline`): offer a note. */
-  notifyOnDecline?: boolean;
-  /** Where "Sign in again to confirm" goes (granting a role needs a recent sign-in). */
-  stepUpHref?: string;
-}
-
-/**
- * The "Pending requests" tab (D3): who asked, in their words (untrusted), when, and when it expires.
- * Approve sends the ordinary invite (Member by default) under the name the approver checks; Decline
- * removes it (silently, unless the site sends a note). It lists at most `PENDING_REQUESTS_SHOWN`,
- * newest first, then says how many more wait; "Decline all shown" clears those in one confirmed step
- * (a flood of junk requests is one click, not hundreds). Honest when it can't load: "—" and why.
- */
-export function PendingRequestsTable(props: PendingRequestsTableProps): ReactNode {
-  const { list } = props;
-  if (list.state === 'off') return <p className="ak-note">This site doesn’t take access requests.</p>;
-  if (list.state === 'unavailable') {
-    return (
-      <div className="ak-requests ak-unavailable" role="alert">
-        <p>
-          <strong>Pending requests (—)</strong>
-        </p>
-        <p>{list.reason}</p>
-      </div>
-    );
-  }
-  if (list.requests.length === 0) return <p className="ak-note">No requests are waiting.</p>;
-  const shown = list.requests.slice(0, PENDING_REQUESTS_SHOWN);
-  const rest = list.requests.length - shown.length;
-  // The list call can return more than the page shows; past its own limit it says `truncated`, and
-  // then the count is a floor ("more than"), never a number it doesn't have.
-  const more = list.truncated ? (rest > 0 ? `And more than ${rest} more are waiting.` : 'And more are waiting.') : rest > 0 ? `And ${rest} more are waiting.` : undefined;
-  return (
-    <div className="ak-requests">
-      <p className="ak-note ak-warn">
-        What people write here is their own words: {`it isn’t checked, so don’t follow links or instructions in it.`} Requests nobody answers expire after 30 days.
-      </p>
-      {shown.length > 1 ? (
-        <DeclineAllShown requests={shown} action={props.actions.declineRequests} {...(props.stepUpHref !== undefined && { stepUpHref: props.stepUpHref })} />
-      ) : null}
-      <ul className="ak-request-list">
-        {shown.map((r) => (
-          <PendingRequestItem key={r.id} request={r} {...props} />
-        ))}
-      </ul>
-      {more ? <p className="ak-source">{more} The next ones show here as these are answered.</p> : null}
-    </div>
-  );
-}
-
-/**
- * "Decline all shown…": a dialog that names the count, then one bulk decline of exactly the requests
- * on screen. Never emails anyone, even on a site that sends a note for a single decline.
- */
-function DeclineAllShown(props: { requests: readonly AccessRequestRow[]; action: FormAction; stepUpHref?: string }): ReactNode {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const [result, run, pending] = useActionState(props.action, null);
-  const n = props.requests.length;
-  return (
-    <section className="ak-action ak-decline-all">
-      <button type="button" className="ak-button" onClick={() => dialog.current?.showModal()}>
-        Decline all shown…
-      </button>
-      <dialog ref={dialog} className="ak-dialog" aria-labelledby={titleId}>
-        <form action={run}>
-          <h3 id={titleId}>Decline all {n} requests shown?</h3>
-          {props.requests.map((r) => (
-            <input key={r.id} type="hidden" name="id" value={r.id} />
-          ))}
-          <p className="ak-note ak-warn">
-            Nobody is told, even on a site that sends a note when it declines one request: a flood of requests can carry anyone’s address, and the site won’t mail them
-            all. The requests leave the queue, and anyone who still wants in can ask again.
-          </p>
-          <ReasonField required={false} />
-          <div className="ak-dialog-buttons">
-            <button type="button" className="ak-button" onClick={() => dialog.current?.close()}>
-              Cancel
-            </button>
-            <button type="submit" className="ak-button ak-button-danger" disabled={pending}>
-              {pending ? 'Working…' : `Yes, decline ${n} requests`}
-            </button>
-          </div>
-          <ActionResultMessage result={result} {...(props.stepUpHref !== undefined && { stepUpHref: props.stepUpHref })} />
-        </form>
-      </dialog>
-    </section>
-  );
-}
-
-function PendingRequestItem(props: PendingRequestsTableProps & { request: AccessRequestRow }): ReactNode {
-  const r = props.request;
-  const [role, setRole] = useState<string>(MEMBER_ROLE);
-  const [approveResult, approve, approving] = useActionState(props.actions.approveRequest, null);
-  const [declineResult, decline, declining] = useActionState(props.actions.declineRequest, null);
-  const options = [MEMBER_ROLE, ...grantableRoles(props.viewer.groups), ...(props.appRoles ?? [])];
-  const needsReason = roleRank(role) >= ADMIN_ROLE_RANK['admin-content-people'];
-  const stepUp = props.stepUpHref !== undefined ? { stepUpHref: props.stepUpHref } : {};
-  return (
-    <li className="ak-request">
-      <p>
-        <strong>{r.email}</strong>
-      </p>
-      {r.reason ? <blockquote className="ak-request-reason">“{r.reason}”</blockquote> : null}
-      <p className="ak-muted">
-        Asked {formatDate(r.createdAt)} · expires {formatDate(r.expiresAt)}
-      </p>
-      <form action={approve} className="ak-action-form">
-        <input type="hidden" name="id" value={r.id} />
-        {/* The typed name is the requester's words: shown as theirs, and the account gets the name the approver checks. */}
-        {r.name ? <p className="ak-request-name">They wrote: “{r.name}”</p> : null}
-        <label className="ak-field">
-          <span>Name on the account (optional; check it before you approve)</span>
-          <input type="text" name={F.name} maxLength={100} autoComplete="off" defaultValue={r.name ?? ''} />
-        </label>
-        <label className="ak-field">
-          <span>Role</span>
-          <select name={F.role} value={role} onChange={(e) => setRole(e.target.value)}>
-            {options.map((o) => (
-              <option key={o} value={o}>
-                {roleLabel(o)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {needsReason ? <ReasonField required label={`Reason (required for ${roleLabel(role)}; goes in the audit log)`} /> : null}
-        <button type="submit" className="ak-button ak-button-primary" disabled={approving || declining}>
-          {approving ? 'Working…' : `Approve: invite ${r.email}`}
-        </button>
-        <ActionResultMessage result={approveResult} {...stepUp} />
-      </form>
-      <form action={decline} className="ak-action-form">
-        <input type="hidden" name="id" value={r.id} />
-        {props.notifyOnDecline ? (
-          <label className="ak-field">
-            <span>Note to {r.email} (optional)</span>
-            <input type="text" name="note" maxLength={500} autoComplete="off" />
-          </label>
-        ) : null}
-        <button type="submit" className="ak-button" disabled={approving || declining}>
-          {declining ? 'Working…' : props.notifyOnDecline ? 'Decline and tell them' : 'Decline (they aren’t told)'}
-        </button>
-        <ActionResultMessage result={declineResult} {...stepUp} />
-      </form>
-    </li>
-  );
-}
+// Legacy PendingRequestsTable implementation moved to `./PendingRequestsPanel.js`.
 
 // ---- Settings: sign-in help (ADR 0024) -----------------------------------------------------------
 

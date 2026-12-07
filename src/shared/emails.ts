@@ -339,6 +339,8 @@ export interface InviteEmailContent {
   item?: { noun: string; name?: string; roleLabel: string };
   /** A request that was approved (REPORT §5.2j): the approver replaces the inviter. */
   approved?: boolean;
+  /** Optional site-wide welcome paragraph configured in Admin → Settings & Emails. */
+  welcomeNote?: string;
 }
 
 /**
@@ -379,6 +381,7 @@ export function inviteEmail(site: EmailSite, input: InviteEmailContent): Rendere
       : who
         ? p(`${who} gave you access to ${site.siteName}. Your role: `, strong(role), '.')
         : p(`You’ve been given access to ${site.siteName}. Your role: `, strong(role), '.');
+  const welcome = input.welcomeNote?.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 600);
   // Keep Reply-To unset so the mailer uses the site's same-domain help address instead of the
   // inviter's personal/external email (which trips Exchange Online Protection BEC/phish filters).
   return renderEmail({
@@ -388,6 +391,7 @@ export function inviteEmail(site: EmailSite, input: InviteEmailContent): Rendere
     blocks: [
       { kind: 'heading', text: `You’re invited to ${site.siteName}` },
       first,
+      ...(welcome ? [p(welcome)] : []),
       {
         kind: 'steps',
         title: 'To accept',
@@ -579,6 +583,72 @@ export function passwordChangedEmail(site: EmailSite, input: { at: Date }): Rend
       p('If this was you, you don’t need to do anything.'),
       p(`If it wasn’t, reply to this email or contact ${site.helpEmail} right away, and we’ll lock the account while we check.`),
       { kind: 'safe', domain: siteDomain(site), siteName: site.siteName },
+    ],
+  });
+}
+
+// ---- Operational Role Upgrade Requests -----------------------------------------------------------
+
+/** Alert to admins when an existing member requests an operational role upgrade. */
+export function roleUpgradeRequestEmail(
+  site: EmailSite,
+  input: {
+    requesterName: string;
+    requesterEmail: string;
+    requestedRoleLabel: string;
+    organizationNote?: string;
+    reason: string;
+    queueUrl: string;
+  },
+): RenderedEmail {
+  const name = input.requesterName.trim() || input.requesterEmail;
+  return renderEmail({
+    site,
+    subject: `${site.siteName}: role upgrade requested by ${name}`,
+    preheader: `${name} asked for ${input.requestedRoleLabel} access.`,
+    blocks: [
+      { kind: 'heading', text: 'Role upgrade requested' },
+      p(strong(name), ` (${input.requesterEmail}) asked for `, strong(input.requestedRoleLabel), ` access in ${site.siteName}.`),
+      ...(input.organizationNote ? [p('Team or organization: ', input.organizationNote)] : []),
+      p('Reason: ', input.reason),
+      p('Review and approve or decline in Admin → People → Role Upgrades: ', link(input.queueUrl)),
+    ],
+  });
+}
+
+/** Confirmation/decision email to the member when an admin approves or declines a role upgrade. */
+export function roleUpgradeDecisionEmail(
+  site: EmailSite,
+  input: {
+    decision: 'approved' | 'declined';
+    roleLabel: string;
+    workspaceUrl: string;
+    note?: string;
+  },
+): RenderedEmail {
+  const note = input.note?.trim();
+  if (input.decision === 'approved') {
+    return renderEmail({
+      site,
+      subject: `${site.siteName}: your ${input.roleLabel} access is active`,
+      preheader: `An administrator approved your ${input.roleLabel} role request.`,
+      blocks: [
+        { kind: 'heading', text: 'Role access updated' },
+        p(`Your ${site.siteName} account now holds `, strong(input.roleLabel), ' access.'),
+        ...(note ? [p(`Note from administrator: ${note}`)] : []),
+        p('Open ', link(input.workspaceUrl), ' (or refresh your session) to use your updated access.'),
+      ],
+    });
+  }
+  return renderEmail({
+    site,
+    subject: `${site.siteName}: update on your access request`,
+    preheader: `Your request for ${input.roleLabel} access was not approved.`,
+    blocks: [
+      { kind: 'heading', text: 'Access request not approved' },
+      p(`Your request for `, strong(input.roleLabel), ` access in ${site.siteName} was not approved. Your current access stays unchanged.`),
+      ...(note ? [p(`Note from administrator: ${note}`)] : []),
+      p(`Questions? Reply to this email or contact ${site.helpEmail}.`),
     ],
   });
 }

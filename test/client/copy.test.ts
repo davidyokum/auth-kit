@@ -82,6 +82,7 @@ const CALLS: Record<string, (c: copy.CopyContext) => unknown[][]> = {
   'MY_ACCOUNT.gateIntro': (c) => [[c.siteName]],
   'MY_ACCOUNT.newPasswordHint': () => [[15]],
   'MY_ACCOUNT.added': () => [['Oct 18, 2026']],
+  'ROLE_UPGRADE.declinedNotice': () => [['Editor'], ['Editor', 'Need director approval first.']],
 };
 
 interface Text {
@@ -233,6 +234,10 @@ function emailTexts(): { texts: Text[]; rendered: Set<string> } {
       ['passwordChangedEmail', emails.passwordChangedEmail(site, { at })],
       ['accountDeletedEmail', emails.accountDeletedEmail(site, { email: EMAIL, at, comeBack: 'sign-up' })],
       ['accountDeletedEmail', emails.accountDeletedEmail(site, { email: EMAIL, at, byAdmin: OWNER, items: 'Your reports stay with the team.', comeBack: 'invite' })],
+      ['roleUpgradeRequestEmail', emails.roleUpgradeRequestEmail(site, { requesterName: 'Ada Lovelace', requesterEmail: EMAIL, requestedRoleLabel: 'Editor', organizationNote: 'Budget Analysis', reason: 'Drafting Q3 briefing notes.', queueUrl: 'https://reports.example.org/admin/people?tab=upgrades' })],
+      ['roleUpgradeRequestEmail', emails.roleUpgradeRequestEmail(site, { requesterName: '', requesterEmail: EMAIL, requestedRoleLabel: 'Editor', reason: 'Reviewing shared notebooks.', queueUrl: 'https://reports.example.org/admin/people?tab=upgrades' })],
+      ['roleUpgradeDecisionEmail', emails.roleUpgradeDecisionEmail(site, { decision: 'approved', roleLabel: 'Editor', workspaceUrl: 'https://reports.example.org', note: 'Welcome aboard.' })],
+      ['roleUpgradeDecisionEmail', emails.roleUpgradeDecisionEmail(site, { decision: 'declined', roleLabel: 'Editor', workspaceUrl: 'https://reports.example.org' })],
     ];
     for (const [name, email] of all) {
       rendered.add(name);

@@ -122,7 +122,11 @@ export { TOTPEnrollmentGate, type TOTPEnrollmentGateProps } from './TOTPEnrollme
 export { MyAccount, type MyAccountProps, type MyAccountSelfService, type SelfServiceResult } from './MyAccount.js';
 export { Card as AuthCard, monogramOf, type CardBottom as AuthCardBottom } from './ui.js';
 export { PasswordForm, breachedPasswordProblem, type PasswordFormProps, type PasswordCheckOptions } from './PasswordForm.js';
-export { authKitStyles } from './styles.js';
+export { authKitStyles, accountProfileStyles } from './styles.js';
+export { PersonAvatar, cropImageFileToAvatarDataUrl, AVATAR_CROP_SIZE_PX, type PersonAvatarProps } from './Avatar.js';
+export { AccountProfileCard, type AccountProfileCardProps } from './AccountProfileCard.js';
+export { RoleUpgradeRequestCard, type RoleUpgradeRequestCardProps } from './RoleUpgradeRequestCard.js';
+export type { RequestableRoleOption, RoleUpgradeRequest, RoleUpgradeStatus } from '../shared/admin-types.js';
 export { sendAccountNotice, type AccountNotices } from './notices.js';
 // The passkey hint (register A5a): for sites building their own screens. ChooseFirstCredential, SignIn,
 // SignUp, and MyAccount already set and clear it.

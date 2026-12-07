@@ -1,34 +1,90 @@
 /**
  * Portable `SiteSettingsTable`-backed Admin Mode stores:
- * - Directory profiles (`firstName`, `lastName`, `title` per Cognito `sub`)
+ * - Directory profiles (`firstName`, `lastName`, `title`, and split `user-avatar:<hash>` blobs)
  * - Privacy-safe first-party usage ledger (`lastSeenAt` + 30-day rolling visits, throttled per account)
  * - Editable Invite email welcome note override
  *
- * All three live inside the existing `SiteSettingsTable` (`auth-kit/admin/cdk`), so sites gain
- * structured directory metadata, usage visibility, and welcome-note customization without adding
- * new DynamoDB tables or IAM permissions.
+ * All records live inside the existing `SiteSettingsTable` (`auth-kit/admin/cdk`), keeping profile
+ * metadata compact while storing 160×160 cropped avatars in separate `user-avatar:<sha256>` items.
  */
-import { SITE_SETTING } from '../accounts/schema.js';
+import { createHash } from 'node:crypto';
+import { SITE_SETTING, userAvatarSettingKey } from '../accounts/schema.js';
 import type { SiteSettingsStore } from '../accounts/stores.js';
+import { cleanProfileText, type AvatarMimeType } from '../shared/admin-types.js';
 import { ACCOUNT_AUDIT_ACTIONS } from './audit-actions.js';
 import { recordChange, type AuditLogStore } from './audit.js';
 
-// ---- Directory Profiles -------------------------------------------------------------------------
+// ---- Directory Profiles & Cropped Avatars -------------------------------------------------------
+
+export const AVATAR_CROP_SIZE_PX = 160;
+export const MAX_AVATAR_DATA_URL_LENGTH = 65_536;
+export const MAX_AVATAR_DECODED_BYTES = 49_152;
+
+const AVATAR_DATA_URL_RE = /^data:(image\/(?:webp|png|jpeg));base64,([A-Za-z0-9+/=]+)$/;
+const AVATAR_HASH_RE = /^[a-f0-9]{24}$/;
+const MAX_NAME_LEN = 80;
+const MAX_TITLE_LEN = 120;
 
 export interface DirectoryProfile {
   readonly firstName: string;
   readonly lastName: string;
   readonly title: string;
+  readonly email?: string;
+  readonly avatarHash?: string;
+  readonly avatarUpdatedAt?: string;
   readonly updatedAt?: string;
+  readonly updatedBy?: string;
 }
 
 export type DirectoryProfileMap = Readonly<Record<string, DirectoryProfile>>;
 
-const MAX_NAME_LEN = 80;
-const MAX_TITLE_LEN = 120;
+export type AvatarValidationResult =
+  | { readonly ok: true; readonly value: { readonly dataUrl: string; readonly mimeType: AvatarMimeType; readonly bytes: Uint8Array; readonly hash: string } | null }
+  | { readonly ok: false; readonly error: string };
 
-function cleanText(value: unknown, max: number): string {
-  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+/** Computes the 24-character hex SHA-256 hash prefix identifying an avatar payload. */
+export function computeAvatarHash(dataUrl: string): string {
+  return createHash('sha256').update(dataUrl).digest('hex').slice(0, 24);
+}
+
+/** Strictly validates a cropped WebP/JPEG/PNG data URL (rejecting SVG, HTML, or oversized payloads). */
+export function validateAvatarDataUrl(raw: unknown): AvatarValidationResult {
+  if (raw === null || raw === undefined || raw === '') {
+    return { ok: true, value: null };
+  }
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Invalid photo payload.' };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: null };
+  if (trimmed.length > MAX_AVATAR_DATA_URL_LENGTH) {
+    return { ok: false, error: 'Headshot image is too large (max 48 KB after crop). Try another photo.' };
+  }
+  const m = AVATAR_DATA_URL_RE.exec(trimmed);
+  if (!m) {
+    return { ok: false, error: 'Headshot must be a cropped WebP, JPEG, or PNG data URL.' };
+  }
+  const mimeType = m[1] as AvatarMimeType;
+  const bytes = Uint8Array.from(Buffer.from(m[2]!, 'base64'));
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_AVATAR_DECODED_BYTES) {
+    return { ok: false, error: 'Headshot image is empty or exceeds the 48 KB size cap.' };
+  }
+  return {
+    ok: true,
+    value: { dataUrl: trimmed, mimeType, bytes, hash: computeAvatarHash(trimmed) },
+  };
+}
+
+/** Builds a cache-busting internal avatar URL when a profile has a `avatarHash`. */
+export function buildAvatarServeUrl(
+  basePath: string,
+  hash: string | undefined,
+  updatedAt?: string,
+): string | null {
+  if (!hash || !AVATAR_HASH_RE.test(hash)) return null;
+  const sep = basePath.includes('?') ? '&' : '?';
+  const v = updatedAt ? `&v=${encodeURIComponent(updatedAt)}` : '';
+  return `${basePath}${sep}h=${encodeURIComponent(hash)}${v}`;
 }
 
 function parseProfiles(raw: unknown): Record<string, DirectoryProfile> {
@@ -37,32 +93,47 @@ function parseProfiles(raw: unknown): Record<string, DirectoryProfile> {
   for (const [sub, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!sub || !value || typeof value !== 'object') continue;
     const item = value as Record<string, unknown>;
-    const firstName = cleanText(item.firstName, MAX_NAME_LEN);
-    const lastName = cleanText(item.lastName, MAX_NAME_LEN);
-    const title = cleanText(item.title, MAX_TITLE_LEN);
+    const firstName = cleanProfileText(item.firstName, MAX_NAME_LEN);
+    const lastName = cleanProfileText(item.lastName, MAX_NAME_LEN);
+    const title = cleanProfileText(item.title, MAX_TITLE_LEN);
+    const email = typeof item.email === 'string' && item.email.includes('@') ? item.email.trim().toLowerCase() : undefined;
+    const avatarHash = typeof item.avatarHash === 'string' && AVATAR_HASH_RE.test(item.avatarHash) ? item.avatarHash : undefined;
+    const avatarUpdatedAt = typeof item.avatarUpdatedAt === 'string' ? item.avatarUpdatedAt : undefined;
     const updatedAt = typeof item.updatedAt === 'string' ? item.updatedAt : undefined;
-    if (!firstName && !lastName && !title) continue;
+    const updatedBy = typeof item.updatedBy === 'string' ? item.updatedBy : undefined;
+    if (!firstName && !lastName && !title && !avatarHash) continue;
     out[sub] = {
       firstName,
       lastName,
       title,
+      ...(email !== undefined && { email }),
+      ...(avatarHash !== undefined && { avatarHash }),
+      ...(avatarUpdatedAt !== undefined && { avatarUpdatedAt }),
       ...(updatedAt !== undefined && { updatedAt }),
+      ...(updatedBy !== undefined && { updatedBy }),
     };
   }
   return out;
 }
 
+export interface SetDirectoryProfileInput {
+  sub: string;
+  email?: string;
+  firstName: string;
+  lastName: string;
+  title: string;
+  avatarDataUrl?: string | null;
+  removeAvatar?: boolean;
+  actor: { sub: string; email?: string };
+  now?: Date;
+}
+
 export interface DirectoryProfileStore {
   getAll(): Promise<DirectoryProfileMap>;
-  setProfile(input: {
-    sub: string;
-    email?: string;
-    firstName: string;
-    lastName: string;
-    title: string;
-    actor: { sub: string; email?: string };
-    now?: Date;
-  }): Promise<DirectoryProfile>;
+  getProfile(target: { sub?: string; email?: string }): Promise<DirectoryProfile | null>;
+  getAvatarByHash(hash: string): Promise<{ readonly bytes: Uint8Array; readonly mimeType: AvatarMimeType; readonly dataUrl: string } | null>;
+  setProfile(input: SetDirectoryProfileInput): Promise<DirectoryProfile>;
+  setOwnProfile(input: SetDirectoryProfileInput): Promise<DirectoryProfile>;
 }
 
 export function createDirectoryProfileStore(options: {
@@ -72,55 +143,146 @@ export function createDirectoryProfileStore(options: {
 }): DirectoryProfileStore {
   const settingName = options.settingName ?? SITE_SETTING.peopleProfiles;
 
+  async function upsertProfile(
+    input: SetDirectoryProfileInput,
+    auditAction: string,
+  ): Promise<DirectoryProfile> {
+    const sub = input.sub.trim();
+    if (!sub) throw new Error('auth-kit: directory profile requires a target sub.');
+    const now = input.now ?? new Date();
+    const nowIso = now.toISOString();
+    const email = cleanProfileText(input.email, 254).toLowerCase() || undefined;
+
+    const validatedAvatar =
+      input.avatarDataUrl !== undefined ? validateAvatarDataUrl(input.avatarDataUrl) : ({ ok: true, value: null } as const);
+    if (!validatedAvatar.ok) {
+      throw new Error(validatedAvatar.error);
+    }
+
+    const row = await options.settings.get(settingName);
+    const current = row ? parseProfiles(row.value) : {};
+    const before: DirectoryProfile = current[sub] ?? { firstName: '', lastName: '', title: '' };
+
+    let nextAvatarHash = before.avatarHash;
+    let nextAvatarUpdatedAt = before.avatarUpdatedAt;
+    if (input.removeAvatar) {
+      nextAvatarHash = undefined;
+      nextAvatarUpdatedAt = undefined;
+    } else if (validatedAvatar.value) {
+      const { hash, dataUrl } = validatedAvatar.value;
+      const key = userAvatarSettingKey(hash);
+      const existingAvatar = await options.settings.get(key);
+      await options.settings.put(key, {
+        value: { v: 1, dataUrl, mimeType: validatedAvatar.value.mimeType, updatedAt: nowIso },
+        expectedVersion: existingAvatar?.version ?? 0,
+        by: input.actor,
+        now,
+      });
+      nextAvatarHash = hash;
+      nextAvatarUpdatedAt = nowIso;
+    }
+
+    const nextProfile: DirectoryProfile = {
+      firstName: cleanProfileText(input.firstName, MAX_NAME_LEN),
+      lastName: cleanProfileText(input.lastName, MAX_NAME_LEN),
+      title: cleanProfileText(input.title, MAX_TITLE_LEN),
+      ...(email !== undefined ? { email } : before.email !== undefined ? { email: before.email } : {}),
+      ...(nextAvatarHash !== undefined && { avatarHash: nextAvatarHash }),
+      ...(nextAvatarUpdatedAt !== undefined && { avatarUpdatedAt: nextAvatarUpdatedAt }),
+      updatedAt: nowIso,
+      ...(input.actor.email !== undefined && { updatedBy: input.actor.email }),
+    };
+
+    const updatedMap: Record<string, DirectoryProfile> = { ...current };
+    if (!nextProfile.firstName && !nextProfile.lastName && !nextProfile.title && !nextProfile.avatarHash) {
+      delete updatedMap[sub];
+    } else {
+      updatedMap[sub] = nextProfile;
+    }
+
+    await recordChange(options.auditLog, {
+      intent: {
+        actor: input.actor,
+        action: auditAction,
+        target: { sub, ...(email !== undefined && { email }) },
+        before: {
+          firstName: before.firstName,
+          lastName: before.lastName,
+          title: before.title,
+          hasAvatar: Boolean(before.avatarHash),
+        },
+        after: {
+          firstName: nextProfile.firstName,
+          lastName: nextProfile.lastName,
+          title: nextProfile.title,
+          hasAvatar: Boolean(nextProfile.avatarHash),
+        },
+      },
+      run: async (steps) => {
+        await steps.call('SiteSettings.put', () =>
+          options.settings.put(settingName, {
+            value: updatedMap,
+            expectedVersion: row?.version ?? 0,
+            by: input.actor,
+            now,
+          }),
+        );
+        return { value: nextProfile };
+      },
+    });
+
+    // Best-effort cleanup of replaced/removed avatar object when no other profile references it.
+    if (before.avatarHash && before.avatarHash !== nextAvatarHash) {
+      const stillReferenced = Object.values(updatedMap).some((entry) => entry.avatarHash === before.avatarHash);
+      if (!stillReferenced) {
+        try {
+          const oldAvatarRow = await options.settings.get(userAvatarSettingKey(before.avatarHash));
+          if (oldAvatarRow) {
+            await options.settings.remove(userAvatarSettingKey(before.avatarHash), oldAvatarRow.version);
+          }
+        } catch {
+          // Non-fatal orphan cleanup failure; ignored cleanly.
+        }
+      }
+    }
+
+    return nextProfile;
+  }
+
   return {
     async getAll() {
       const row = await options.settings.get(settingName);
       return row ? parseProfiles(row.value) : {};
     },
 
-    async setProfile(input) {
-      const sub = input.sub.trim();
-      if (!sub) throw new Error('auth-kit: directory profile requires a target sub.');
-      const now = input.now ?? new Date();
-      const row = await options.settings.get(settingName);
-      const current = row ? parseProfiles(row.value) : {};
-      const before = current[sub] ?? { firstName: '', lastName: '', title: '' };
-      const nextProfile: DirectoryProfile = {
-        firstName: cleanText(input.firstName, MAX_NAME_LEN),
-        lastName: cleanText(input.lastName, MAX_NAME_LEN),
-        title: cleanText(input.title, MAX_TITLE_LEN),
-        updatedAt: now.toISOString(),
-      };
-      const updatedMap: Record<string, DirectoryProfile> = { ...current };
-      if (!nextProfile.firstName && !nextProfile.lastName && !nextProfile.title) {
-        delete updatedMap[sub];
-      } else {
-        updatedMap[sub] = nextProfile;
+    async getProfile(target) {
+      const map = await this.getAll();
+      if (target.sub && map[target.sub]) return map[target.sub]!;
+      const email = cleanProfileText(target.email, 254).toLowerCase();
+      if (email) {
+        for (const entry of Object.values(map)) {
+          if (entry.email === email) return entry;
+        }
       }
-
-      await recordChange(options.auditLog, {
-        intent: {
-          actor: input.actor,
-          action: ACCOUNT_AUDIT_ACTIONS.personProfile,
-          target: { sub, ...(input.email !== undefined && { email: input.email }) },
-          before: { firstName: before.firstName, lastName: before.lastName, title: before.title },
-          after: { firstName: nextProfile.firstName, lastName: nextProfile.lastName, title: nextProfile.title },
-        },
-        run: async (steps) => {
-          await steps.call('SiteSettings.put', () =>
-            options.settings.put(settingName, {
-              value: updatedMap,
-              expectedVersion: row?.version ?? 0,
-              by: input.actor,
-              now,
-            }),
-          );
-          return { value: nextProfile };
-        },
-      });
-
-      return nextProfile;
+      return null;
     },
+
+    async getAvatarByHash(hash) {
+      if (!AVATAR_HASH_RE.test(hash)) return null;
+      const row = await options.settings.get(userAvatarSettingKey(hash));
+      if (!row || !row.value || typeof row.value !== 'object') return null;
+      const dataUrl = (row.value as Record<string, unknown>).dataUrl;
+      const parsed = validateAvatarDataUrl(dataUrl);
+      if (!parsed.ok || !parsed.value) return null;
+      return {
+        bytes: parsed.value.bytes,
+        mimeType: parsed.value.mimeType,
+        dataUrl: parsed.value.dataUrl,
+      };
+    },
+
+    setProfile: (input) => upsertProfile(input, ACCOUNT_AUDIT_ACTIONS.personProfile),
+    setOwnProfile: (input) => upsertProfile(input, ACCOUNT_AUDIT_ACTIONS.ownProfile),
   };
 }
 
@@ -137,6 +299,16 @@ export interface AccountUsageRecord {
 export interface UsageLedgerSnapshot {
   readonly accounts: Readonly<Record<string, AccountUsageRecord>>;
   readonly dailyCounts: Readonly<Record<string, number>>;
+}
+
+export interface UsageSummary {
+  readonly trackedAccounts: number;
+  readonly activeInWindow: number;
+  readonly visitsInWindow: number;
+  readonly totalVisitsRecorded: number;
+  readonly windowDays: 7 | 28 | 90;
+  readonly recentAccounts: readonly AccountUsageRecord[];
+  readonly topPaths: readonly { readonly path: string; readonly count: number }[];
 }
 
 const USAGE_THROTTLE_MS = 5 * 60 * 1000;
@@ -173,6 +345,44 @@ function parseUsageLedger(raw: unknown): { accounts: Record<string, AccountUsage
     }
   }
   return { accounts, dailyCounts };
+}
+
+/** Summarizes a `UsageLedgerSnapshot` over a lookback window (`7`, `28`, or `90` days). */
+export function summarizeUsageLedger(
+  snapshot: UsageLedgerSnapshot,
+  options: { now?: Date; windowDays?: 7 | 28 | 90 } = {},
+): UsageSummary {
+  const windowDays = options.windowDays ?? 28;
+  const nowMs = (options.now ?? new Date()).getTime();
+  const cutoffIso = new Date(nowMs - windowDays * DAY_MS).toISOString();
+  const cutoffDay = cutoffIso.slice(0, 10);
+
+  const all = Object.values(snapshot.accounts).sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt));
+  const active = all.filter((rec) => rec.lastSeenAt >= cutoffIso);
+  let visitsInWindow = 0;
+  for (const [day, count] of Object.entries(snapshot.dailyCounts)) {
+    if (day >= cutoffDay) visitsInWindow += count;
+  }
+  const totalVisitsRecorded = all.reduce((sum, rec) => sum + rec.visits30d, 0);
+
+  const pathCounts = new Map<string, number>();
+  for (const rec of active) {
+    pathCounts.set(rec.lastPath, (pathCounts.get(rec.lastPath) ?? 0) + 1);
+  }
+  const topPaths = [...pathCounts.entries()]
+    .map(([path, count]) => ({ path, count }))
+    .sort((a, b) => b.count - a.count || a.path.localeCompare(b.path))
+    .slice(0, 12);
+
+  return {
+    trackedAccounts: all.length,
+    activeInWindow: active.length,
+    visitsInWindow,
+    totalVisitsRecorded,
+    windowDays,
+    recentAccounts: active,
+    topPaths,
+  };
 }
 
 export interface UsageLedgerStore {
@@ -212,7 +422,7 @@ export function createUsageLedgerStore(options: {
       }
 
       const dayKey = now.toISOString().slice(0, 10);
-      const cutoffDay = new Date(nowMs - 30 * DAY_MS).toISOString().slice(0, 10);
+      const cutoffDay = new Date(nowMs - 90 * DAY_MS).toISOString().slice(0, 10);
       const prunedDays: Record<string, number> = {};
       for (const [day, count] of Object.entries(ledger.dailyCounts)) {
         if (day >= cutoffDay) prunedDays[day] = count;
@@ -292,11 +502,12 @@ export function createInviteWelcomeStore(options: {
       const trimmed = input.note.trim().slice(0, MAX_WELCOME_NOTE_LEN);
       const now = input.now ?? new Date();
       const before = await this.get();
+      const action = trimmed.length > 0 ? ACCOUNT_AUDIT_ACTIONS.inviteWelcomeSet : ACCOUNT_AUDIT_ACTIONS.inviteWelcomeReset;
 
       const saved = await recordChange(options.auditLog, {
         intent: {
           actor: input.actor,
-          action: ACCOUNT_AUDIT_ACTIONS.inviteWelcomeNote,
+          action,
           target: { recordId: `setting:${settingName}` },
           before: { hasCustomNote: before.note !== null },
           after: { hasCustomNote: trimmed.length > 0, length: trimmed.length },

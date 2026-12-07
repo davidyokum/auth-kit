@@ -4,6 +4,9 @@
  */
 import type { InviteMode, InviteStatus } from './guardrails.js';
 import type { StandardGroup } from '../shared/policy.js';
+import type { ActionErrorCode, ActionResult } from '../shared/admin-types.js';
+
+export type { ActionErrorCode, ActionResult };
 
 // ---- People ------------------------------------------------------------------------------------
 
@@ -45,48 +48,6 @@ export type PeopleList =
       inviteMode: InviteMode;
     }
   | { state: 'unavailable'; reason: string };
-
-export type ActionErrorCode =
-  /** Not signed in, or the session ended. */
-  | 'unauthenticated'
-  /** Signed in, but this needs a sign-in in the last few minutes. */
-  | 'step_up_required'
-  /** The acting person lacks the capability. */
-  | 'forbidden'
-  /** A guardrail refused it (see the message). */
-  | 'refused'
-  /** The input was malformed. */
-  | 'invalid'
-  /** No such person. */
-  | 'not_found'
-  /** The person changed since the page loaded (role or state). Reload and try again. */
-  | 'stale'
-  /** The audit log couldn't be written before the change, so nothing was changed. */
-  | 'audit_unavailable'
-  /** The change was made and its intent is logged, but the result row couldn't be written. */
-  | 'audit_incomplete'
-  /** Cognito (or the mailer) refused or couldn't be reached. `changed` says how far it got. */
-  | 'failed'
-  /** Cognito or AWS couldn't be reached to check the person or the actor. Nothing was changed. */
-  | 'unavailable';
-
-/**
- * What an action did. `changed` is honest about partial work: a failure can still have changed
- * something (an invite whose email didn't send), and the screen must say so.
- */
-export type ActionResult =
-  | { ok: true; message: string; auditId?: string; subject?: { sub: string; email?: string } }
-  | {
-      ok: false;
-      code: ActionErrorCode;
-      error: string;
-      changed: 'nothing' | 'partly' | 'yes';
-      /** For `step_up_required`: the maximum sign-in age. */
-      maxAgeSeconds?: number;
-      /** The guardrail that refused, for `refused`. */
-      guardrail?: string;
-      auditId?: string;
-    };
 
 /** A server action as `useActionState` calls it. */
 export type FormAction = (previous: ActionResult | null, data: FormData) => Promise<ActionResult>;

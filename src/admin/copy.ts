@@ -236,8 +236,17 @@ const DONE: Readonly<Record<string, string>> = {
   'account.changeEmail': 'changed their own email address',
   'settings.signInHelp': 'changed the sign-in help address',
   'settings.rolePolicy': 'updated the role policy',
+  'settings.rolePolicy.reset': 'reset the role policy',
   'people.updateProfile': 'updated the directory profile for',
+  'account.profile.selfUpdate': 'updated their directory profile',
+  'people.customRole.assign': 'updated the custom role of',
+  'account.roleUpgrade.request': 'requested an operational role upgrade',
+  'account.roleUpgrade.withdraw': 'withdrew their role upgrade request',
+  'people.roleUpgrade.approve': 'approved the role upgrade request from',
+  'people.roleUpgrade.decline': 'declined the role upgrade request from',
   'settings.inviteWelcomeNote': 'updated the invite email welcome note',
+  'settings.email.sendTest': 'sent a test email to',
+  'settings.releaseNotes': 'updated release notes',
 };
 
 const TRIED: Readonly<Record<string, string>> = {
@@ -266,8 +275,17 @@ const TRIED: Readonly<Record<string, string>> = {
   'account.changeEmail': 'tried to change their own email address',
   'settings.signInHelp': 'tried to change the sign-in help address',
   'settings.rolePolicy': 'tried to update the role policy',
+  'settings.rolePolicy.reset': 'tried to reset the role policy',
   'people.updateProfile': 'tried to update the directory profile for',
+  'account.profile.selfUpdate': 'tried to update their directory profile',
+  'people.customRole.assign': 'tried to update the custom role of',
+  'account.roleUpgrade.request': 'tried to request an operational role upgrade',
+  'account.roleUpgrade.withdraw': 'tried to withdraw their role upgrade request',
+  'people.roleUpgrade.approve': 'tried to approve the role upgrade request from',
+  'people.roleUpgrade.decline': 'tried to decline the role upgrade request from',
   'settings.inviteWelcomeNote': 'tried to update the invite email welcome note',
+  'settings.email.sendTest': 'tried to send a test email to',
+  'settings.releaseNotes': 'tried to update release notes',
 };
 
 /** How the Activity page names a system actor. */
@@ -397,9 +415,16 @@ export function describeActivity(
     case 'account.delete':
     case 'account.requestEmailChange':
     case 'account.changeEmail':
+    case 'account.profile.selfUpdate':
+    case 'account.roleUpgrade.request':
+    case 'account.roleUpgrade.withdraw':
     case 'settings.signInHelp':
     case 'settings.rolePolicy':
+    case 'settings.rolePolicy.reset':
     case 'settings.inviteWelcomeNote':
+    case 'settings.inviteWelcome.set':
+    case 'settings.inviteWelcome.reset':
+    case 'settings.releaseNotes':
       // The actor acted on themselves, or on a setting: the verb says it all.
       target = '';
       break;

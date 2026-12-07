@@ -189,13 +189,19 @@ describe('package exports', () => {
 
   it('maps every subpath to a build entry, and every entry to a subpath', () => {
     const subpaths = Object.entries(pkg.exports).filter(([key]) => key !== './package.json');
-    for (const [, target] of subpaths) {
+    const codeSubpaths = subpaths.filter(([key]) => !key.endsWith('.css'));
+    const cssSubpaths = subpaths.filter(([key]) => key.endsWith('.css'));
+    for (const [, target] of cssSubpaths) {
+      expect(typeof target).toBe('string');
+      expect(target).toMatch(/^\.\/dist\/.+\.css$/);
+    }
+    for (const [, target] of codeSubpaths) {
       if (typeof target === 'string') throw new Error('expected conditional exports');
       const entry = target.import.replace(/^\.\/dist\//, '').replace(/\.js$/, '');
       expect(entries[entry], `tsup entry for ${target.import}`).toBeDefined();
       expect(target.types).toBe(`./dist/${entry}.d.ts`);
     }
-    expect(Object.keys(entries).length).toBe(subpaths.length);
+    expect(Object.keys(entries).length).toBe(codeSubpaths.length);
   });
 
   it('is a pre-release', () => {

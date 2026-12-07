@@ -28,8 +28,19 @@ export const ACCOUNT_AUDIT_ACTIONS = {
   changeOwnEmail: 'account.changeEmail',
   signInHelp: 'settings.signInHelp',
   rolePolicy: 'settings.rolePolicy',
+  rolePolicyReset: 'settings.rolePolicy.reset',
   personProfile: 'people.updateProfile',
+  ownProfile: 'account.profile.selfUpdate',
+  customRoleAssign: 'people.customRole.assign',
+  roleUpgradeRequest: 'account.roleUpgrade.request',
+  roleUpgradeWithdraw: 'account.roleUpgrade.withdraw',
+  roleUpgradeApprove: 'people.roleUpgrade.approve',
+  roleUpgradeDecline: 'people.roleUpgrade.decline',
   inviteWelcomeNote: 'settings.inviteWelcomeNote',
+  inviteWelcomeSet: 'settings.inviteWelcome.set',
+  inviteWelcomeReset: 'settings.inviteWelcome.reset',
+  testEmailSend: 'settings.email.sendTest',
+  releaseNotes: 'settings.releaseNotes',
 } as const;
 
 /** The system actors account creation writes as. */

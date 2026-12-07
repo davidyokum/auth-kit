@@ -26,10 +26,12 @@ export interface InviteEmail {
   invitedBy?: { name?: string; email?: string };
   /** The role given, as screens label it. Default "Member". */
   roleLabel?: string;
-  /** An approved access request (REPORT §5.2j): the inviter is the approver. */
+  /** Approved access request wording. Default false. */
   approved?: boolean;
   /** How people sign in to the site (ADR 0029): a Simple site's invite says the code is all there is. Default: the mailer's `site.signIn`, else Full. */
   signInMode?: SignInMode;
+  /** Optional site-wide welcome paragraph configured in Admin → Settings & Emails. */
+  welcomeNote?: string;
 }
 
 /** Sends the branded invite email (Cognito's own invite is suppressed in `emailed-code` mode). */
@@ -60,6 +62,7 @@ export function renderInviteEmail(input: InviteEmail): RenderedEmail {
       ...(input.roleLabel !== undefined && { roleLabel: input.roleLabel }),
       ...(input.approved === true && { approved: true }),
       ...(input.signInMode !== undefined && { signInMode: input.signInMode }),
+      ...(input.welcomeNote !== undefined && { welcomeNote: input.welcomeNote }),
     },
   );
 }

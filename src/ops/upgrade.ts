@@ -189,8 +189,12 @@ export async function upgradeKit(options: UpgradeOptions): Promise<UpgradeReport
   if (!options.noVerify && options.run) {
     const before = await options.run('npx', ciArgs);
     if (before.code !== 0) {
+      const reason = npmReason(before.output);
+      const otelHint = /Missing: @opentelemetry\/core@/.test(reason)
+        ? '\n(Tip: macOS npm 10.9.3 drops bundled @opentelemetry/core entries; regenerate package-lock.json with `npx -y npm@11 install --package-lock-only` and re-verify.)'
+        : '';
       throw new Error(
-        `auth-kit upgrade: this lockfile already fails npm ${npm} ci, before any change, so nothing was changed. Fix that first (often one entry a newer release no longer satisfies), then upgrade:\n${npmReason(before.output)}`,
+        `auth-kit upgrade: this lockfile already fails npm ${npm} ci, before any change, so nothing was changed. Fix that first (often one entry a newer release no longer satisfies), then upgrade:\n${reason}${otelHint}`,
       );
     }
   }

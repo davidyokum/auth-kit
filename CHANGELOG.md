@@ -4,6 +4,31 @@ All notable changes to auth-kit. Versions follow [Semantic Versioning](https://s
 
 From 0.1.21, every section opens with its release line, which sites' upgrade PRs read ([ADR 0030](docs/decisions/0030-upgrades-by-pull-request.md)): `Upgrade: patch|minor|major. Site steps: none|see Migration. Security: none|<what it fixes>.` A **patch** needs nothing from a site and merges on its own there once checks pass. Anything a site must do (copy a file, new CSS, a prop, a setting) makes it at least a **minor**, with a `### Migration` section. `scripts/check-changelog.mjs` holds every section to it.
 
+## [0.2.0-alpha.1] - 2026-12-07
+
+Upgrade: minor. Site steps: see Migration. Security: none.
+
+Packaged the upgraded ADR 0031 Admin Mode UI, CSS stylesheets, live custom-role assignments, invite welcome-note delivery, split 160×160 headshot avatars, self-service `/account` profile/upgrade cards, and operational role upgrade queue directly inside `auth-kit` ([ADR 0032](docs/decisions/0032-packaged-admin-ui-and-self-service-profiles.md)).
+
+### Added
+
+- **Packaged Admin Mode UI & stylesheet exports (`auth-kit/admin/ui`, `auth-kit/admin/styles.css`)**: Added `<AdminNav>`, `<OverviewWorkspace>`, `<PeopleWorkspace>`, `<RoleMatrixPanel>`, `<EditRequestsPanel>`, `<ActivityWorkspace>`, and `<SettingsEmailsWorkspace>` plus custom accessible Popover API (`<AdminSelect>`, `<AdminPopoverDisclosure>`), `<AdminTabs>`/`hidden="until-found"`, and `<AdminModalDialog>` (`<dialog closedby="any">`) primitives without inline `<style>` tags.
+- **Role catalog, custom role assignments, and server action facades (`auth-kit/admin`)**: Added `STARTER_ROLE_CATALOG`, `displayRoleLabel`, `resolveUserEffectiveAccess`, `assignCustomRole` (`StoredRolePolicy.assignmentsBySub`), `createDirectoryAdminActions`, `createSettingsAdminActions`, `buildAdminEmailCatalog`, and optional `createReleaseNotesStore`/`createReleaseNotesActions`.
+- **Self-service Profiles, Split Cropped Avatars, and Operational Role Upgrades (`auth-kit/client`, `auth-kit/admin`, `auth-kit/client/styles.css`)**: Extended `createDirectoryProfileStore` with `setOwnProfile`, validated `user-avatar:<sha256>` binary records, and orphan cleanup; exported `<AccountProfileCard>`, `<PersonAvatar>`, `cropImageFileToAvatarDataUrl`, `<RoleUpgradeRequestCard>`, `createRoleUpgradeRequestStore`, and `createRoleUpgradeActions`.
+- **Actionable lockfile guidance in `upgradeKit` (`src/ops/upgrade.ts`)**: Surfaces `npx -y npm@11 install --package-lock-only` recovery guidance when macOS npm drops bundled `@opentelemetry/core@2.0.0` lockfile entries.
+
+### Fixed
+
+- **Invite welcome paragraph delivery (`src/shared/emails.ts`, `src/admin/mailer.ts`, `src/admin/people.ts`)**: Added sanitized plain-text `welcomeNote` support to `inviteEmail` / `renderInviteEmail` and wired `inviteWelcome` in `createPeopleActions` across single invites, bulk invites, approved access requests, and resends.
+
+### Migration
+
+1. Import `auth-kit/admin/styles.css` in your `/admin` layout (and `auth-kit/client/styles.css` on `/account` if using `<AccountProfileCard />` or `<RoleUpgradeRequestCard />`), removing duplicated `.admin-shell` / `.admin-mode-*` CSS from `app/globals.css`.
+2. Replace duplicated local `components/admin/*`, `components/admin-nav.tsx`, and starter `lib/role-catalog.ts` copies with thin wrappers over `auth-kit/admin/ui` and `auth-kit/admin` (`STARTER_ROLE_CATALOG`, `createDirectoryAdminActions`, `createSettingsAdminActions`).
+3. Pass `inviteWelcome: inviteWelcomeStore()` into `createPeopleActions(...)` in `lib/admin.ts` so saved welcome notes are included in outgoing invite emails.
+4. Add `'conflict': 409` to exhaustive `ActionErrorCode` status maps in `lib/action-response.ts`.
+5. Regenerate stale `package-lock.json` files missing bundled `@opentelemetry/core@2.0.0` entries using `npx -y npm@11 install --package-lock-only` and verify with `npx -y npm@10.9.9 ci --dry-run`.
+
 ## [0.1.21-alpha.5] - 2026-12-03
 
 Upgrade: patch. Site steps: none. Security: none.

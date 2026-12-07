@@ -39,6 +39,7 @@ import {
 } from './guardrails.js';
 import { parseInviteList } from './invite-list.js';
 import { InviteMisconfiguredError, createInvitedAccount, removeInvitedAccount, sendInviteEmail } from './invite-core.js';
+import type { InviteWelcomeStore } from './directory-store.js';
 import type { EmailSender, InviteMailer, OwnerAlertNotifier, OwnerInviteWarningNotifier, OwnershipTransferAlert, SuperadminGrantAlert } from './mailer.js';
 import { ACCOUNT_AUDIT_ACTIONS } from './audit-actions.js';
 import { type SignInHelpSource, helpAddressOf } from '../accounts/sign-in-help.js';
@@ -137,6 +138,8 @@ export interface PeopleAdminConfig<G extends string = string, C extends string =
   theme?: AuthTheme | ThemeFamily;
   /** The help address in effect (an address, or `createSignInHelp` from `auth-kit/accounts`): the emails' "Help:" line. */
   help?: SignInHelpSource;
+  /** Optional site-wide welcome paragraph added to outgoing invite emails (`createInviteWelcomeStore`). */
+  inviteWelcome?: InviteWelcomeStore | (() => Promise<string | null>);
   /**
    * The access-request queue (`accountCreation` mode `request`, or `domains` with `requestsAlso`;
    * ADR 0023): the People page's "Pending requests" tab, approve (the ordinary invite), and decline.
@@ -784,6 +787,14 @@ export function createPeopleActions<G extends string, C extends string>(config: 
     } catch (error) {
       report(error, 'help address');
     }
+    let welcomeNote: string | null = null;
+    if (config.inviteWelcome !== undefined) {
+      try {
+        welcomeNote = typeof config.inviteWelcome === 'function' ? await config.inviteWelcome() : (await config.inviteWelcome.get()).note;
+      } catch (error) {
+        report(error, 'invite welcome note');
+      }
+    }
     // The email names who sent it, and replies go to them: read them from Cognito when the session
     // carried no ID token (a bearer token), so the invite never says "Someone".
     let invitedBy: { name?: string; email?: string } = {
@@ -854,6 +865,7 @@ export function createPeopleActions<G extends string, C extends string>(config: 
               invitedBy,
               roleLabel: roleLabel(role),
               ...(opts.approved && { approved: true }),
+              ...(welcomeNote !== null && { welcomeNote }),
             });
           }
           return {
@@ -1149,6 +1161,14 @@ export function createPeopleActions<G extends string, C extends string>(config: 
     const g = guard(w, 'resend', target, {});
     if (!g.ok) return refuse(w, auditAction, target, g.code, g.reason);
     const expiresAt = inviteExpiresAt(target.person.createdAt);
+    let welcomeNote: string | null = null;
+    if (config.inviteWelcome !== undefined) {
+      try {
+        welcomeNote = typeof config.inviteWelcome === 'function' ? await config.inviteWelcome() : (await config.inviteWelcome.get()).note;
+      } catch (error) {
+        report(error, 'invite welcome note');
+      }
+    }
     const run = await runAudited(auditLog, {
       intent: {
         ...base(w, auditAction, target),
@@ -1166,6 +1186,7 @@ export function createPeopleActions<G extends string, C extends string>(config: 
               signInUrl: signInUrl.toString(),
               expiresAt,
               ...(signInMode !== undefined && { signInMode }),
+              ...(welcomeNote !== null && { welcomeNote }),
             }),
           );
         } else {

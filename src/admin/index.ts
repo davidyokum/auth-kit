@@ -73,6 +73,8 @@ export {
 } from './sweep.js';
 export { PEOPLE_AUDIT_ACTIONS, ACCOUNT_AUDIT_ACTIONS, SIGN_UP_ACTOR, UNVERIFIED_SWEEP_ACTOR } from './audit-actions.js';
 export {
+  roleUpgradeRequestEmail,
+  roleUpgradeDecisionEmail,
   inviteEmail,
   existingAccountEmail,
   requestDeclinedEmail,
@@ -203,9 +205,16 @@ export {
   validateRolePolicyDraft,
   parseStoredRolePolicy,
   resolveEffectiveRoleCapabilities,
+  STARTER_ROLE_CATALOG,
+  displayRoleLabel,
+  resolveUserEffectiveAccess,
+  roleKindTrackLabel,
+  roleSortWeight,
+  slugifyRoleLabel,
   createSiteSettingsRolePolicyStore,
   hasLegacyAdminRole,
   isOwnerRole,
+  type ResolvedUserAccess,
   type RoleCapabilityGroup,
   type RoleCapabilityDef,
   type RolePolicyKind,
@@ -218,18 +227,71 @@ export {
   type SiteSettingsRolePolicyStore,
 } from './role-policy.js';
 export {
+  AVATAR_CROP_SIZE_PX,
+  MAX_AVATAR_DATA_URL_LENGTH,
+  MAX_AVATAR_DECODED_BYTES,
+  computeAvatarHash,
+  validateAvatarDataUrl,
+  buildAvatarServeUrl,
+  summarizeUsageLedger,
   createDirectoryProfileStore,
   createUsageLedgerStore,
   createInviteWelcomeStore,
   type DirectoryProfile,
   type DirectoryProfileMap,
   type DirectoryProfileStore,
+  type SetDirectoryProfileInput,
+  type AvatarValidationResult,
   type AccountUsageRecord,
   type UsageLedgerSnapshot,
+  type UsageSummary,
   type UsageLedgerStore,
   type InviteWelcomeSnapshot,
   type InviteWelcomeStore,
 } from './directory-store.js';
+export {
+  createRoleUpgradeRequestStore,
+  createRoleUpgradeActions,
+  RoleUpgradeConflictError,
+  type RoleUpgradeRequestStore,
+  type RoleUpgradeActionsConfig,
+  type RoleUpgradeActions,
+} from './role-upgrade-requests.js';
+export {
+  buildAdminEmailCatalog,
+  type AdminEmailCategory,
+  type AdminEmailPreviewSpec,
+  type EmailCatalogInput,
+} from './email-catalog.js';
+export {
+  createReleaseNotesStore,
+  createReleaseNotesActions,
+  resolveReleaseNotes,
+  type ReleaseEntryStatus,
+  type ReleasePopupContent,
+  type ReleaseNoteEntry,
+  type ReleaseOverrideRecord,
+  type ReleaseNotesSnapshot,
+  type ReleaseNotesStore,
+} from './releases.js';
+export {
+  createDirectoryAdminActions,
+  createSettingsAdminActions,
+  type DirectoryAdminActionsConfig,
+  type DirectoryAdminActions,
+  type SettingsAdminActionsConfig,
+  type SettingsAdminActions,
+} from './admin-actions.js';
+export { adminStyles } from './ui/styles.js';
+export {
+  cleanProfileText,
+  computePersonInitials,
+  formatDirectoryDisplayName,
+  type AvatarMimeType,
+  type RequestableRoleOption,
+  type RoleUpgradeRequest,
+  type RoleUpgradeStatus,
+} from '../shared/admin-types.js';
 export {
   PEOPLE_FORM_FIELDS,
   DECLINE_REQUESTS_MAX,
