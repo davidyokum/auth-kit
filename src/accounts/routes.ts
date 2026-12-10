@@ -24,9 +24,10 @@
 import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { InputError, emailOf, record, text } from '../admin/action-kit.js';
 import { type AuditLogStore, runAudited } from '../admin/audit.js';
-import { ACCOUNT_AUDIT_ACTIONS, SIGN_UP_ACTOR } from '../admin/audit-actions.js';
+import { ACCOUNT_AUDIT_ACTIONS, PEOPLE_AUDIT_ACTIONS, SIGN_UP_ACTOR } from '../admin/audit-actions.js';
 import { describeAwsError } from '../admin/aws-errors.js';
 import { CognitoAdmin } from '../admin/cognito-admin.js';
+import { lastPeopleDisableEvent } from '../admin/disable-history.js';
 import { createInvitedAccount } from '../admin/invite-core.js';
 import type { EmailSender } from '../admin/mailer.js';
 import { type QuotaLimiterOptions, type Sleep, createQuotaLimiter, realSleep } from '../admin/quota.js';
@@ -43,7 +44,7 @@ import {
   takesAccessRequests,
 } from '../shared/account-creation.js';
 import { existingAccountEmail } from '../shared/emails.js';
-import { ACCOUNT_CREATION_POLICY, type RateLimitRule } from '../shared/policy.js';
+import { ACCOUNT_CREATION_POLICY, OWNER_GROUP, type RateLimitRule } from '../shared/policy.js';
 import { type AuthTheme, type ThemeFamily, resolveTheme } from '../themes/index.js';
 import { type SignInHelpSource, helpAddressOf } from './sign-in-help.js';
 import { type AccessRequestStore, type RateLimitStore, rateLimitKey } from './stores.js';
@@ -320,11 +321,29 @@ export function createAccountCreationRoutes(config: AccountCreationRoutesConfig)
       report(error, 'sign-up: lookup');
       return refuse(503, { ok: false, code: 'unavailable', error: 'We couldn’t create your account just now. Try again in a few minutes.' });
     }
+    let replaceableExpiredInvite: { sub: string; username: string; groups: string[] } | null = null;
     if (existing) {
-      // An address that asked before and never used its code counts as new: its next code is a fresh one.
-      const unusedSignUp = existing.origin === SIGN_UP_ORIGIN_VALUE && !existing.emailVerified && existing.enabled;
-      if (!unusedSignUp) await tellExisting(email, 'sign-up');
-      return ok();
+      if (existing.enabled) {
+        // An address that asked before and never used its code counts as new: its next code is a fresh one.
+        const unusedSignUp = existing.origin === SIGN_UP_ORIGIN_VALUE && !existing.emailVerified;
+        if (!unusedSignUp) await tellExisting(email, 'sign-up');
+        return ok();
+      }
+      try {
+        const lastDisable = await lastPeopleDisableEvent(config.auditLog, existing.sub);
+        if (lastDisable?.action === PEOPLE_AUDIT_ACTIONS.expireInvite) {
+          const groups = await cognito().groupsOf(existing.username);
+          if (!groups.includes(OWNER_GROUP)) {
+            replaceableExpiredInvite = { sub: existing.sub, username: existing.username, groups };
+          }
+        }
+      } catch (error) {
+        report(error, 'sign-up: expired-invite check');
+      }
+      if (!replaceableExpiredInvite) {
+        await tellExisting(email, 'sign-up');
+        return ok();
+      }
     }
 
     const run = await runAudited(
@@ -334,18 +353,41 @@ export function createAccountCreationRoutes(config: AccountCreationRoutesConfig)
           actor: SIGN_UP_ACTOR,
           action: ACCOUNT_AUDIT_ACTIONS.signUp,
           target: { email },
-          before: null,
+          before: replaceableExpiredInvite
+            ? {
+                sub: replaceableExpiredInvite.sub,
+                email,
+                enabled: false,
+                invite: 'expired',
+                groups: replaceableExpiredInvite.groups,
+              }
+            : null,
           after: { email, origin: SIGN_UP_ORIGIN_VALUE, status: 'unverified', role: 'member' },
-          calls: ['AdminCreateUser'],
+          ...(replaceableExpiredInvite && { reason: 'Replaced expired unused invite via self-service sign-up' }),
+          calls: replaceableExpiredInvite ? ['AdminDeleteUser', 'AdminCreateUser'] : ['AdminCreateUser'],
           ...(facts.requestId !== undefined && { requestId: facts.requestId }),
           ...((facts.ip ?? facts.userAgent) !== undefined && {
             context: { ...(facts.ip !== undefined && { ip: facts.ip }), ...(facts.userAgent !== undefined && { userAgent: facts.userAgent }) },
           }),
         },
         run: async (steps) => {
+          if (replaceableExpiredInvite) {
+            await steps.call('AdminDeleteUser', () => cognito().deleteUser(replaceableExpiredInvite.username));
+          }
           // The invite's account step: no password, no email_verified, no group (Member), and the sign-up mark.
           const created = await createInvitedAccount(steps, cognito(), { email, mode: 'emailed-code', origin: SIGN_UP_ORIGIN_VALUE });
-          return { value: created, target: { sub: created.sub, email }, after: { email, origin: SIGN_UP_ORIGIN_VALUE, status: 'unverified', role: 'member', createdAt: created.createdAt.toISOString() } };
+          return {
+            value: created,
+            target: { sub: created.sub, email },
+            after: {
+              email,
+              origin: SIGN_UP_ORIGIN_VALUE,
+              status: 'unverified',
+              role: 'member',
+              ...(replaceableExpiredInvite && { replacedExpiredInviteSub: replaceableExpiredInvite.sub }),
+              createdAt: created.createdAt.toISOString(),
+            },
+          };
         },
       },
       config.sleep ? { sleep: config.sleep } : {},

@@ -722,6 +722,25 @@ describe('deleteUser', () => {
     t.pool.add({ sub: 'i-1', email: 'typo@example.org', enabled: false, emailVerified: false, createdAt: new Date(NOW - 9 * DAY) });
     expect(await t.people.deleteUser({ sub: 'i-1', reason: 'Mistyped address', confirmEmail: 'typo@example.org' })).toMatchObject({ ok: true });
   });
+
+  it('allows immediate deletion of an expired invite even when Cognito flipped emailVerified on a rejected OTP, while retaining manually disabled accounts', async () => {
+    const t = setup({ actor: OWNER });
+    const recordDisable = async (actor: { sub: string; kind?: 'system' }, action: string, target: { sub: string; email: string }) => {
+      const intent = await t.auditLog.append({ phase: 'intent', actor, action, target, calls: ['AdminDisableUser'] });
+      await t.auditLog.append({ phase: 'result', outcome: 'ok', intent: { id: intent.id, at: intent.at }, actor, action, target, calls: ['AdminDisableUser: ok'] });
+    };
+
+    t.pool.add({ sub: 'exp-1', email: 'expired@example.org', enabled: false, emailVerified: true, createdAt: new Date(NOW - 9 * DAY) });
+    await recordDisable({ sub: 'system:invite-expiry', kind: 'system' }, 'people.expireInvite', { sub: 'exp-1', email: 'expired@example.org' });
+    expect(await t.people.deleteUser({ sub: 'exp-1', reason: 'Renew expired invite', confirmEmail: 'expired@example.org' })).toMatchObject({ ok: true });
+    expect(t.pool.get('exp-1')).toBeUndefined();
+
+    // A manually disabled account with emailVerified: true is still held for the 90-day retention period.
+    t.pool.add({ sub: 'man-1', email: 'manual@example.org', enabled: false, emailVerified: true, createdAt: new Date(NOW - 9 * DAY) });
+    await recordDisable({ sub: 'owner-1' }, 'people.disable', { sub: 'man-1', email: 'manual@example.org' });
+    expect(await t.people.deleteUser({ sub: 'man-1', reason: 'Cleanup', confirmEmail: 'manual@example.org' })).toMatchObject({ guardrail: 'retention' });
+    expect(t.pool.get('man-1')).toBeDefined();
+  });
 });
 
 describe('add several at once (inviteMany, ADR 0029)', () => {

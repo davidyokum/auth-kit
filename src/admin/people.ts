@@ -21,6 +21,7 @@ import { type AuditLogStore, type AuditedRun, runAudited } from './audit.js';
 import { PEOPLE_AUDIT_ACTIONS } from './audit-actions.js';
 import { describeAwsError } from './aws-errors.js';
 import { CognitoAdmin, type CognitoPerson } from './cognito-admin.js';
+import { lastPeopleDisableEvent } from './disable-history.js';
 import { peopleActionDetails, roleLabel } from './copy.js';
 import {
   type GuardrailResult,
@@ -1568,22 +1569,6 @@ export function createPeopleActions<G extends string, C extends string>(config: 
 
   // ---- delete ---------------------------------------------------------------------------------
 
-  /** When this account was last disabled, from the audit log (newest first). */
-  async function disabledAt(sub: string): Promise<Date | null> {
-    let cursor: string | undefined;
-    for (let page = 0; page < 10; page++) {
-      const out = await auditLog.list({ targetSub: sub, action: 'people.', limit: 100, ...(cursor !== undefined && { cursor }) });
-      for (const e of out.events) {
-        if (e.phase !== 'result' || e.outcome === 'failed') continue;
-        if (e.action === PEOPLE_AUDIT_ACTIONS.enable) return null;
-        if (e.action === PEOPLE_AUDIT_ACTIONS.disable || e.action === PEOPLE_AUDIT_ACTIONS.expireInvite) return new Date(e.at);
-      }
-      if (!out.nextCursor) return null;
-      cursor = out.nextCursor;
-    }
-    return null;
-  }
-
   async function deleteUser(input: DeleteUserInput): Promise<ActionResult> {
     const start = await begin('delete', input, (raw) => ({
       sub: subOf(raw.sub),
@@ -1602,35 +1587,40 @@ export function createPeopleActions<G extends string, C extends string>(config: 
     const g = guard(w, 'delete', target, { reason: inp.reason });
     if (!g.ok) return refuse(w, auditAction, target, g.code, g.reason, { reason: inp.reason });
 
-    // Never-used invites have nothing to retain. Anyone else waits out the retention period.
+    // Never-used invites have nothing to retain. Anyone else waits out the retention period,
+    // unless their newest effective disable event is `people.expireInvite` (e.g., if Cognito
+    // flipped `email_verified` to `true` during a rejected `EMAIL_OTP` attempt after expiry).
     const neverUsed = inviteStatus({ ...target.person, enabled: true }, new Date(now()), { mode }) !== 'accepted';
     if (retentionDays > 0 && !neverUsed) {
-      let since: Date | null;
+      let lastDisable: Awaited<ReturnType<typeof lastPeopleDisableEvent>>;
       try {
-        since = await disabledAt(target.person.sub);
+        lastDisable = await lastPeopleDisableEvent(auditLog, target.person.sub);
       } catch (error) {
         return fail('unavailable', `Couldn't read the audit log to check the retention period: ${describeAwsError(error)} Nothing was deleted.`);
       }
-      if (!since) {
-        return refuse(
-          w,
-          auditAction,
-          target,
-          'retention_unknown',
-          "Couldn't find when this account was disabled in the audit log (it may have been disabled outside the admin area), so the retention period can't be confirmed. Nothing was deleted.",
-          { reason: inp.reason },
-        );
-      }
-      const allowedFrom = new Date(since.getTime() + retentionDays * 24 * 60 * 60 * 1000);
-      if (now() < allowedFrom.getTime()) {
-        return refuse(
-          w,
-          auditAction,
-          target,
-          'retention',
-          `Deleting comes after the ${retentionDays}-day retention period: this account was disabled on ${since.toISOString().slice(0, 10)}, so it can be deleted from ${allowedFrom.toISOString().slice(0, 10)}.`,
-          { reason: inp.reason },
-        );
+      if (lastDisable?.action !== PEOPLE_AUDIT_ACTIONS.expireInvite) {
+        const since = lastDisable?.at ?? null;
+        if (!since) {
+          return refuse(
+            w,
+            auditAction,
+            target,
+            'retention_unknown',
+            "Couldn't find when this account was disabled in the audit log (it may have been disabled outside the admin area), so the retention period can't be confirmed. Nothing was deleted.",
+            { reason: inp.reason },
+          );
+        }
+        const allowedFrom = new Date(since.getTime() + retentionDays * 24 * 60 * 60 * 1000);
+        if (now() < allowedFrom.getTime()) {
+          return refuse(
+            w,
+            auditAction,
+            target,
+            'retention',
+            `Deleting comes after the ${retentionDays}-day retention period: this account was disabled on ${since.toISOString().slice(0, 10)}, so it can be deleted from ${allowedFrom.toISOString().slice(0, 10)}.`,
+            { reason: inp.reason },
+          );
+        }
       }
     }
     const blocked = stepUp(w, true);

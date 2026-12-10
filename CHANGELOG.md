@@ -4,6 +4,15 @@ All notable changes to auth-kit. Versions follow [Semantic Versioning](https://s
 
 From 0.1.21, every section opens with its release line, which sites' upgrade PRs read ([ADR 0030](docs/decisions/0030-upgrades-by-pull-request.md)): `Upgrade: patch|minor|major. Site steps: none|see Migration. Security: none|<what it fixes>.` A **patch** needs nothing from a site and merges on its own there once checks pass. Anything a site must do (copy a file, new CSS, a prop, a setting) makes it at least a **minor**, with a `### Migration` section. `scripts/check-changelog.mjs` holds every section to it.
 
+## [0.2.0-alpha.3] - 2026-12-10
+
+Upgrade: patch. Site steps: none. Security: none.
+
+### Fixed
+
+- **Self-service sign-up fallback after invite expiry (`src/accounts/routes.ts`, `src/admin/disable-history.ts`)**: On `domains` and `open` self-sign-up sites, when an approved-domain user whose unused admin invite expired (`people.expireInvite`) submits `/sign-up`, `createAccountCreationRoutes` now atomically replaces the expired non-owner invite with a fresh baseline `member` self-service account (dropping any pre-granted elevated groups) instead of trapping them behind "You already have an account." Accounts manually disabled by an admin (`people.disable`), owner accounts, or accounts without an `expireInvite` audit row remain locked out (fail closed).
+- **Expired-invite deletion after Cognito `EMAIL_OTP` verification quirk (`src/admin/people.ts`)**: `deleteUser` now recognizes disabled accounts whose newest effective disable event is `people.expireInvite` as never-used invites even if Cognito flipped `email_verified` to `true` during a rejected `EMAIL_OTP` sign-in attempt, unblocking immediate renewal without waiting out the 90-day retention period.
+
 ## [0.2.0-alpha.2] - 2026-12-10
 
 Upgrade: patch. Site steps: none. Security: none.

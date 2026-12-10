@@ -219,6 +219,95 @@ describe('sign-up: a self-invite', () => {
     expect(t.emails.map((e) => e.to)).toEqual([['invited@example.org']]);
   });
 
+  it.each([
+    ['open', { mode: 'open' }],
+    ['domains', { mode: 'domains', domains: ['example.org'] }],
+  ] as const)('%s mode: an invite disabled by expiry (even if Cognito flipped emailVerified on a rejected OTP) is replaced with a fresh member self-sign-up', async (_mode, accountCreation) => {
+    const t = setupRoutes({ accountCreation, auditMs: 100 });
+    t.pool.add({ sub: 'exp-1', email: 'expired@example.org', enabled: false, emailVerified: true }, 'asbo', 'leadership');
+    const expIntent = await t.auditLog.append({
+      phase: 'intent',
+      actor: { sub: 'system:invite-expiry', kind: 'system' },
+      action: 'people.expireInvite',
+      target: { sub: 'exp-1', email: 'expired@example.org' },
+      before: { enabled: true, invite: 'expired', groups: [] },
+      after: { enabled: false, groups: [] },
+      reason: 'Invite unused for 7 days',
+      calls: ['AdminDisableUser'],
+    });
+    await t.auditLog.append({
+      phase: 'result',
+      outcome: 'ok',
+      intent: { id: expIntent.id, at: expIntent.at },
+      actor: { sub: 'system:invite-expiry', kind: 'system' },
+      action: 'people.expireInvite',
+      target: { sub: 'exp-1', email: 'expired@example.org' },
+      before: { enabled: true, invite: 'expired', groups: [] },
+      after: { enabled: false, groups: [] },
+      reason: 'Invite unused for 7 days',
+      calls: ['AdminDisableUser: ok'],
+    });
+
+    const started = t.clock.t;
+    const response = await t.routes.signUp(post('sign-up', { email: 'expired@example.org' }));
+    expect(response.status).toBe(200);
+    expect(await json(response)).toEqual({ ok: true });
+    expect(t.clock.t - started).toBe(FLOOR);
+
+    expect(t.pool.writes()).toEqual(['AdminDeleteUserCommand', 'AdminCreateUserCommand']);
+    expect(t.emails).toEqual([]);
+    const replacement = t.pool.users.find((u) => u.email === 'expired@example.org');
+    expect(replacement).toBeDefined();
+    expect(replacement!.sub).not.toBe('exp-1');
+    expect(replacement).toMatchObject({ enabled: true, emailVerified: false, origin: 'signup' });
+    expect([...replacement!.groups]).toEqual([]);
+
+    const resultRow = t.auditLog.rows.at(-1);
+    expect(resultRow).toMatchObject({
+      phase: 'result',
+      outcome: 'ok',
+      action: 'accounts.signUp',
+      actor: { sub: 'system:sign-up' },
+      target: { sub: replacement!.sub, email: 'expired@example.org' },
+      after: {
+        email: 'expired@example.org',
+        origin: 'signup',
+        status: 'unverified',
+        role: 'member',
+        replacedExpiredInviteSub: 'exp-1',
+      },
+      calls: ['AdminDeleteUser: ok', 'AdminCreateUser: ok'],
+    });
+  });
+
+  it('refuses self-sign-up replacement for manually disabled, owner, or unlogged disabled accounts', async () => {
+    const t = setupRoutes({ accountCreation: { mode: 'domains', domains: ['example.org'] } });
+    const recordDisable = async (actor: { sub: string; kind?: 'system' }, action: string, target: { sub: string; email: string }) => {
+      const intent = await t.auditLog.append({ phase: 'intent', actor, action, target, calls: ['AdminDisableUser'] });
+      await t.auditLog.append({ phase: 'result', outcome: 'ok', intent: { id: intent.id, at: intent.at }, actor, action, target, calls: ['AdminDisableUser: ok'] });
+    };
+
+    // 1. Manually disabled by an admin (`people.disable`) -> stays locked out.
+    t.pool.add({ sub: 'man-1', email: 'manual@example.org', enabled: false, emailVerified: true });
+    await recordDisable({ sub: 'admin-1' }, 'people.disable', { sub: 'man-1', email: 'manual@example.org' });
+
+    // 2. Owner account even with an expireInvite row -> never replaced.
+    t.pool.add({ sub: 'own-1', email: 'owner@example.org', enabled: false, emailVerified: false }, 'owner');
+    await recordDisable({ sub: 'system:invite-expiry', kind: 'system' }, 'people.expireInvite', { sub: 'own-1', email: 'owner@example.org' });
+
+    // 3. Disabled outside the audit log (no disable row) -> fail closed.
+    t.pool.add({ sub: 'ext-1', email: 'outside@example.org', enabled: false, emailVerified: false });
+
+    for (const email of ['manual@example.org', 'owner@example.org', 'outside@example.org']) {
+      expect(await t.routes.handleSignUp({ email })).toEqual({ status: 200, body: { ok: true } });
+    }
+    expect(t.pool.writes()).toEqual([]);
+    expect(t.emails.map((e) => e.to)).toEqual([['manual@example.org'], ['owner@example.org'], ['outside@example.org']]);
+    expect(t.pool.get('man-1')?.enabled).toBe(false);
+    expect(t.pool.get('own-1')?.enabled).toBe(false);
+    expect(t.pool.get('ext-1')?.enabled).toBe(false);
+  });
+
   it('answers a new address and one with an account identically, and both take at least the floor', async () => {
     // The new address spends 200 ms on its two audit rows; the existing one 300 ms on its email.
     const t = setupRoutes({ auditMs: 100, mailMs: 300 });
