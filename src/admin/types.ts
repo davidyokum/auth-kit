@@ -128,13 +128,23 @@ export const INVITE_MANY_MAX = 50;
 /** How long one "Add several at once" keeps sending before it stops and names the rest as not sent. */
 export const INVITE_MANY_TIME_BUDGET_MS = 20_000;
 
+/** One recipient in "Add several at once", with an optional reviewed display name. */
+export interface InviteManyRecipient {
+  readonly email: string;
+  readonly name?: string;
+  readonly firstName?: string;
+  readonly lastName?: string;
+}
+
 /**
  * "Add several at once" (ADR 0029): addresses pasted from a list, one role for all of them. Only
  * Member or an app role: admin roles need a reason and a recent sign-in, one person at a time.
  */
 export interface InviteManyInput {
   /** The pasted text (addresses separated by commas, semicolons, spaces, or new lines; `Name <address>` works too), or a list. */
-  emails: string | readonly string[];
+  emails?: string | readonly string[];
+  /** Structured recipients with optional reviewed names (takes precedence over `emails` when provided). */
+  recipients?: readonly InviteManyRecipient[];
   /** Member (the default) or one of the app's own roles. */
   role?: string;
   /**
@@ -216,8 +226,9 @@ export const PEOPLE_FORM_FIELDS = {
   reason: 'reason',
   confirmEmail: 'confirmEmail',
   confirmOutsideDomain: 'confirmOutsideDomain',
-  /** "Add several at once": the pasted addresses. */
+  /** "Add several at once": the pasted addresses, and optional JSON-encoded per-recipient names. */
   emails: 'emails',
+  recipients: 'recipients',
   confirmedOutside: 'confirmedOutside',
 } as const;
 

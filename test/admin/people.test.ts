@@ -849,6 +849,49 @@ describe('add several at once (inviteMany, ADR 0029)', () => {
     await t.people.inviteMany({ emails: 'grace@example.org' });
     expect(t.sent.map((m) => m.signInMode)).toEqual(['simple', 'simple']);
   });
+
+  it('passes accepted or edited per-recipient names via recipients and omits cleared names', async () => {
+    const t = setup({ actor: ADMIN, config: { inviteDomains: ['example.org'] } });
+    const result = await t.people.inviteMany({
+      recipients: [
+        { email: 'ada.lovelace@example.org', firstName: 'Ada', lastName: 'Lovelace' },
+        { email: 'grace.hopper@example.org', name: 'Grace M. Hopper' },
+        { email: 'cleared.user@example.org', firstName: '', lastName: '' },
+      ],
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      invited: ['ada.lovelace@example.org', 'grace.hopper@example.org', 'cleared.user@example.org'],
+    });
+    expect(t.pool.users.find((u) => u.email === 'ada.lovelace@example.org')?.name).toBe('Ada Lovelace');
+    expect(t.pool.users.find((u) => u.email === 'grace.hopper@example.org')?.name).toBe('Grace M. Hopper');
+    expect(t.pool.users.find((u) => u.email === 'cleared.user@example.org')?.name).toBeUndefined();
+    expect(t.sent.map((m) => [m.email, m.name])).toEqual([
+      ['ada.lovelace@example.org', 'Ada Lovelace'],
+      ['grace.hopper@example.org', 'Grace M. Hopper'],
+      ['cleared.user@example.org', undefined],
+    ]);
+
+    // Domain guardrail still applies when using structured recipients.
+    const outsideRefused = await t.people.inviteMany({
+      recipients: [{ email: 'bob.smith@other.example', firstName: 'Bob', lastName: 'Smith' }],
+    });
+    expect(outsideRefused).toMatchObject({ ok: false, guardrail: 'domain', outside: ['bob.smith@other.example'] });
+
+    // FormData adapter parses recipients JSON and rejects malformed payloads.
+    const badForm = new FormData();
+    badForm.set('recipients', '{not-json');
+    expect(await t.people.forms.inviteMany(null, badForm)).toMatchObject({ ok: false, code: 'invalid' });
+
+    const goodForm = new FormData();
+    goodForm.set(
+      'recipients',
+      JSON.stringify([{ email: 'kat.johnson@example.org', firstName: 'Katherine', lastName: 'Johnson' }]),
+    );
+    goodForm.set('role', 'member');
+    expect(await t.people.forms.inviteMany(null, goodForm)).toMatchObject({ ok: true, invited: ['kat.johnson@example.org'] });
+    expect(t.pool.users.find((u) => u.email === 'kat.johnson@example.org')?.name).toBe('Katherine Johnson');
+  });
 });
 
 describe('invite expiry sweep', () => {

@@ -22,21 +22,22 @@ import {
   roleRank,
   type InviteMode,
 } from '../guardrails.js';
-import { parseInviteList } from '../invite-list.js';
+import { predictNameFromEmail, splitFullName } from '../invite-list.js';
 import {
   PEOPLE_FORM_FIELDS as F,
   INVITE_MANY_MAX,
   type AccessRequestList,
   type FormAction,
-  type InviteManyResult,
   type PeopleList,
   type PersonRow,
 } from '../types.js';
+import { BulkInviteEditor } from './BulkInviteEditor.js';
 import { EditRequestsPanel } from './EditRequestsPanel.js';
 import { PendingRequestsTable } from './PendingRequestsPanel.js';
 import {
   AdminCloseIcon,
   AdminModalDialog,
+  AdminSegmentedControl,
   AdminSelect,
   AdminTabs,
   AdminUntilFoundPanel,
@@ -134,8 +135,10 @@ function resolveDisplayPerson(person: PersonRow, profiles: DirectoryProfileMap |
   readonly avatarUpdatedAt?: string;
 } {
   const entry = profiles?.[person.sub];
-  const firstName = entry?.firstName ?? '';
-  const lastName = entry?.lastName ?? '';
+  const hasProfileName = Boolean(entry?.firstName || entry?.lastName);
+  const cognitoSplit = !hasProfileName && person.name ? splitFullName(person.name) : { firstName: '', lastName: '' };
+  const firstName = entry?.firstName || cognitoSplit.firstName;
+  const lastName = entry?.lastName || cognitoSplit.lastName;
   const title = entry?.title ?? '';
   const full = [firstName, lastName].filter(Boolean).join(' ');
   const displayName = full || person.name || person.email;
@@ -489,7 +492,9 @@ function InviteDrawer({
   signIn,
   inviteAction,
   inviteManyAction,
+  existingEmails,
   stepUpHref,
+  onChangeMode,
   onClose,
 }: {
   readonly mode: 'one' | 'many';
@@ -501,20 +506,21 @@ function InviteDrawer({
   readonly signIn?: SignInSettings;
   readonly inviteAction?: FormAction;
   readonly inviteManyAction?: FormAction;
+  readonly existingEmails: ReadonlySet<string>;
   readonly stepUpHref?: string;
+  readonly onChangeMode: (mode: 'one' | 'many') => void;
   readonly onClose: () => void;
 }): ReactNode {
   const [oneEmail, setOneEmail] = useState('');
+  const [oneName, setOneName] = useState('');
   const [oneRole, setOneRole] = useState<string>(MEMBER_ROLE);
-  const [manyText, setManyText] = useState('');
-  const [manyRole, setManyRole] = useState<string>(MEMBER_ROLE);
 
   const [oneRes, runOne, sendingOne] = useActionState(inviteAction ?? unavailableFormAction, null);
-  const [manyRes, runMany, sendingMany] = useActionState(inviteManyAction ?? unavailableFormAction, null);
 
   const domains = inviteDomains.map((d) => d.toLowerCase().replace(/^@/, ''));
   const oneDomain = oneEmail.includes('@') ? oneEmail.slice(oneEmail.lastIndexOf('@') + 1).toLowerCase() : '';
   const oneOutside = oneDomain !== '' && domains.length > 0 && !domains.includes(oneDomain);
+  const onePredicted = useMemo(() => predictNameFromEmail(oneEmail), [oneEmail]);
 
   const oneRoleOptions = useMemo(() => {
     const standard = grantableRoles(viewer.groups);
@@ -527,16 +533,6 @@ function InviteDrawer({
     [appRoles, roleCatalog],
   );
 
-  const foundMany = useMemo(
-    () => [...new Set(parseInviteList(manyText).addresses.filter((e) => e.includes('@')).map((e) => e.toLowerCase()))],
-    [manyText],
-  );
-  const refusedOutside = manyRes !== null && 'outside' in manyRes ? (manyRes as InviteManyResult).outside : undefined;
-  const manyOutside =
-    domains.length > 0
-      ? foundMany.filter((e) => !domains.includes(e.slice(e.lastIndexOf('@') + 1)))
-      : (refusedOutside ?? []).filter((e) => foundMany.includes(e));
-
   const signInMode = normalizeSignIn(signIn).mode;
   const detail = peopleActionDetails(inviteMode, { signInMode }).invite;
   const needsReason = roleRank(oneRole) >= ADMIN_ROLE_RANK['admin-content-people'];
@@ -547,12 +543,25 @@ function InviteDrawer({
         <div className="ak-ad-panel-head">
           <div>
             <h3 className="ak-ad-panel-title">{mode === 'one' ? 'Invite person' : 'Invite several at once'}</h3>
-            <p className="ak-ad-cell-sub">{mode === 'one' ? detail.now : `Paste up to ${INVITE_MANY_MAX} email addresses.`}</p>
+            <p className="ak-ad-cell-sub">{mode === 'one' ? detail.now : `Paste up to ${INVITE_MANY_MAX} email addresses and review predicted names.`}</p>
           </div>
           <button type="button" className="ak-ad-icon-btn" aria-label="Close drawer" onClick={onClose}>
             <AdminCloseIcon />
           </button>
         </div>
+
+        {inviteManyAction ? (
+          <AdminSegmentedControl
+            ariaLabel="Invite mode"
+            size="sm"
+            value={mode}
+            onChange={onChangeMode}
+            options={[
+              { value: 'one', label: 'One person' },
+              { value: 'many', label: 'Several at once' },
+            ]}
+          />
+        ) : null}
 
         {mode === 'one' ? (
           <form action={runOne} className="ak-ad-panel-form">
@@ -569,10 +578,28 @@ function InviteDrawer({
                 onChange={(e) => setOneEmail(e.target.value.trim())}
               />
             </label>
-            <label className="ak-ad-field">
-              <span>Name (optional)</span>
-              <input type="text" name={F.name} maxLength={100} autoComplete="off" />
-            </label>
+            <div className="ak-ad-field">
+              <label className="ak-ad-field">
+                <span>Name (optional)</span>
+                <input
+                  type="text"
+                  name={F.name}
+                  maxLength={100}
+                  autoComplete="off"
+                  value={oneName}
+                  onChange={(e) => setOneName(e.target.value)}
+                />
+              </label>
+              {oneName.trim() === '' && onePredicted.fullName !== '' ? (
+                <button
+                  type="button"
+                  className="ak-ad-link-btn ak-ad-predict-hint"
+                  onClick={() => setOneName(onePredicted.fullName)}
+                >
+                  Use predicted name: {onePredicted.fullName}
+                </button>
+              ) : null}
+            </div>
             <div className="ak-ad-field">
               <span>Role</span>
               <AdminSelect name={F.role} fullWidth size="md" value={oneRole} onChange={setOneRole} options={oneRoleOptions} />
@@ -593,40 +620,13 @@ function InviteDrawer({
             <ActionResultMessage result={oneRes} {...(stepUpHref !== undefined && { stepUpHref })} />
           </form>
         ) : (
-          <form action={runMany} className="ak-ad-panel-form">
-            <label className="ak-ad-field">
-              <span>Email addresses (comma, space, or line separated)</span>
-              <textarea
-                name={F.emails}
-                rows={6}
-                required
-                autoComplete="off"
-                spellCheck={false}
-                value={manyText}
-                onChange={(e) => setManyText(e.target.value)}
-              />
-            </label>
-            {manyRoleOptions.length > 1 ? (
-              <div className="ak-ad-field">
-                <span>Role for everyone listed</span>
-                <AdminSelect name={F.role} fullWidth size="md" value={manyRole} onChange={setManyRole} options={manyRoleOptions} />
-              </div>
-            ) : (
-              <input type="hidden" name={F.role} value={MEMBER_ROLE} />
-            )}
-            {manyOutside.length > 0 ? (
-              <label className="ak-ad-inline-check ak-ad-warn-check">
-                <input type="checkbox" name={F.confirmedOutside} value={manyOutside.join('\n')} required />
-                <span>
-                  Confirm outside-domain {manyOutside.length === 1 ? 'address' : 'addresses'}: {manyOutside.join(', ')}.
-                </span>
-              </label>
-            ) : null}
-            <button type="submit" className="ak-ad-btn-primary" disabled={sendingMany || foundMany.length === 0}>
-              {sendingMany ? 'Sending…' : `Send ${foundMany.length} ${foundMany.length === 1 ? 'invite' : 'invites'}`}
-            </button>
-            <ActionResultMessage result={manyRes} />
-          </form>
+          <BulkInviteEditor
+            variant="workspace"
+            action={inviteManyAction ?? unavailableFormAction}
+            roleOptions={manyRoleOptions}
+            inviteDomains={inviteDomains}
+            existingEmails={existingEmails}
+          />
         )}
       </div>
     </aside>
@@ -684,6 +684,11 @@ export function PeopleWorkspace({
       lastSignInAt: accounts[p.sub]?.lastSeenAt ?? p.lastSignInAt ?? null,
     }));
   }, [people, usage?.accounts]);
+
+  const existingEmails = useMemo(
+    () => new Set(peopleList.map((p) => p.email.toLowerCase())),
+    [peopleList],
+  );
 
   const ownerCount = useMemo(
     () => peopleList.filter((p) => p.groups.includes(OWNER_GROUP) && p.enabled).length,
@@ -825,7 +830,10 @@ export function PeopleWorkspace({
             <p>{people.reason}</p>
           </div>
         ) : (
-          <div className={drawer.kind !== 'closed' ? 'ak-ad-split-layout' : 'ak-ad-stack'}>
+          <div
+            className={drawer.kind !== 'closed' ? 'ak-ad-split-layout' : 'ak-ad-stack'}
+            data-wide={drawer.kind === 'invite-many' ? 'true' : undefined}
+          >
             <div className="ak-ad-stack">
               <div className="ak-ad-toolbar">
                 <div className="ak-ad-toolbar-group">
@@ -1019,7 +1027,9 @@ export function PeopleWorkspace({
                 signIn={signIn}
                 inviteAction={actions.invite}
                 inviteManyAction={actions.inviteMany}
+                existingEmails={existingEmails}
                 stepUpHref={stepUpHref}
+                onChangeMode={(m) => setDrawer({ kind: m === 'one' ? 'invite-one' : 'invite-many' })}
                 onClose={() => setDrawer({ kind: 'closed' })}
               />
             ) : null}

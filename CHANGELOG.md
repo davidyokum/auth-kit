@@ -4,6 +4,20 @@ All notable changes to auth-kit. Versions follow [Semantic Versioning](https://s
 
 From 0.1.21, every section opens with its release line, which sites' upgrade PRs read ([ADR 0030](docs/decisions/0030-upgrades-by-pull-request.md)): `Upgrade: patch|minor|major. Site steps: none|see Migration. Security: none|<what it fixes>.` A **patch** needs nothing from a site and merges on its own there once checks pass. Anything a site must do (copy a file, new CSS, a prop, a setting) makes it at least a **minor**, with a `### Migration` section. `scripts/check-changelog.mjs` holds every section to it.
 
+## [0.2.0-alpha.2] - 2026-12-10
+
+Upgrade: patch. Site steps: none. Security: none.
+
+### Added
+
+- **Bulk invite email-to-name prediction and interactive review (`src/admin/invite-list.ts`, `src/admin/ui/BulkInviteEditor.tsx`)**: Added pure `predictNameFromEmail`, `parseInviteEntries`, `splitFullName`, and `titleCaseNamePart` helpers plus an interactive bulk-invite staging list in `PeopleWorkspace` and `InviteManyForm`. Pasting addresses and pressing `Enter` (IME-safe) or clicking **Add & predict names** stages each recipient with predicted first and last names that admins can accept individually or in bulk, edit inline, clear, or restore before sending.
+- **Per-recipient names in `inviteMany` (`src/admin/types.ts`, `src/admin/people.ts`)**: Extended `InviteManyInput` and `forms.inviteMany` with structured `recipients` (`email`, `name`, `firstName`, `lastName`) so reviewed display names are stored on invited Cognito accounts and included in invite emails while preserving domain guardrails, duplicate detection, and the 50-recipient cap.
+- **Single-invite predicted name hint (`src/admin/ui/PeopleWorkspace.tsx`)**: Offers a one-click **Use predicted name** suggestion beneath the optional Name field when inviting one person and Name is still blank.
+
+### Fixed
+
+- **Admin shell class aliases (`src/admin/ui/styles.ts`)**: Applied `.admin-shell` and `.admin-main` theme variables and layout rules to `.ak-ad-shell` and `.ak-ad-main` as well, and widened the bulk-invite side panel (`data-wide="true"`) for comfortable inline name editing.
+
 ## [0.2.0-alpha.1] - 2026-12-07
 
 Upgrade: minor. Site steps: see Migration. Security: none.

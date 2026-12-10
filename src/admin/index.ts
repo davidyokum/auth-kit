@@ -176,7 +176,19 @@ export {
   type BackoffOptions,
   type Sleep,
 } from './quota.js';
-export { parseInviteList, INVITE_MANY_MAX_CHARS, type InviteListParse } from './invite-list.js';
+export {
+  parseInviteList,
+  parseInviteEntries,
+  predictNameFromEmail,
+  splitFullName,
+  titleCaseNamePart,
+  INVITE_MANY_MAX_CHARS,
+  type InviteListParse,
+  type NamePredictionSource,
+  type PredictedName,
+  type ParsedInviteEntry,
+  type InviteEntriesParse,
+} from './invite-list.js';
 export { ADMIN_POLICY, COGNITO_RATE_QUOTAS, DEFAULT_QUOTA_BUDGET, type CognitoQuotaCategory } from './policy.js';
 export {
   STANDARD_GROUPS,
@@ -307,6 +319,7 @@ export {
   type DeclineRequestsInput,
   type DeclineRequestsResult,
   type InviteManyInput,
+  type InviteManyRecipient,
   type InviteManyResult,
   type InviteManySkip,
   type DeclineRequestsSkip,

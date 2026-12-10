@@ -37,7 +37,7 @@ import {
   isStandardGroup,
   roleRank,
 } from './guardrails.js';
-import { parseInviteList } from './invite-list.js';
+import { INVITE_MANY_MAX_CHARS, parseInviteList } from './invite-list.js';
 import { InviteMisconfiguredError, createInvitedAccount, removeInvitedAccount, sendInviteEmail } from './invite-core.js';
 import type { InviteWelcomeStore } from './directory-store.js';
 import type { EmailSender, InviteMailer, OwnerAlertNotifier, OwnerInviteWarningNotifier, OwnershipTransferAlert, SuperadminGrantAlert } from './mailer.js';
@@ -61,6 +61,7 @@ import {
   type FormAction,
   type InviteInput,
   type InviteManyInput,
+  type InviteManyRecipient,
   type InviteManyResult,
   type InviteManySkip,
   INVITE_MANY_MAX,
@@ -665,6 +666,57 @@ export function createPeopleActions<G extends string, C extends string>(config: 
     return out;
   }
 
+  /** Structured recipients (`email`, optional `name` or `firstName`/`lastName`) or plain `emails`. */
+  function recipientsOf(raw: Record<string, unknown>): Array<{ email: string; name?: string }> {
+    if (raw.recipients === undefined) {
+      return addressesOf(raw.emails).map((email) => ({ email }));
+    }
+    if (!Array.isArray(raw.recipients)) {
+      throw new InputError('That recipient list is invalid. Nothing was sent.');
+    }
+    if (raw.recipients.length === 0) {
+      throw new InputError('Paste the email addresses to invite.');
+    }
+    const bad: string[] = [];
+    const seen = new Set<string>();
+    const out: Array<{ email: string; name?: string }> = [];
+    for (const item of raw.recipients) {
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+        throw new InputError('That recipient list is invalid. Nothing was sent.');
+      }
+      const obj = item as Record<string, unknown>;
+      let email: string;
+      try {
+        email = emailOf(obj.email);
+      } catch {
+        const label = typeof obj.email === 'string' && obj.email.trim() !== '' ? obj.email.trim().slice(0, 60) : '(invalid)';
+        bad.push(label);
+        continue;
+      }
+      if (seen.has(email)) continue;
+      seen.add(email);
+      let name: string | undefined;
+      if (obj.name !== undefined && obj.name !== null && obj.name !== '') {
+        name = text(obj.name, 'Name', ADMIN_POLICY.nameMaxLength);
+      } else {
+        const first = text(obj.firstName, 'First name', ADMIN_POLICY.nameMaxLength);
+        const last = text(obj.lastName, 'Last name', ADMIN_POLICY.nameMaxLength);
+        const joined = [first, last].filter(Boolean).join(' ');
+        if (joined) name = text(joined, 'Name', ADMIN_POLICY.nameMaxLength);
+      }
+      out.push({ email, ...(name !== undefined && { name }) });
+    }
+    if (bad.length > 0) {
+      throw new InputError(
+        `${bad.length === 1 ? 'This isn’t an email address' : 'These aren’t email addresses'}: ${bad.slice(0, 5).join(', ')}${bad.length > 5 ? `, and ${bad.length - 5} more` : ''}. Fix ${bad.length === 1 ? 'it' : 'them'}, then send again. Nothing was sent.`,
+      );
+    }
+    if (out.length > INVITE_MANY_MAX) {
+      throw new InputError(`Add at most ${INVITE_MANY_MAX} people at a time (that list has ${out.length}). Nothing was sent.`);
+    }
+    return out;
+  }
+
   async function inviteMany(input: InviteManyInput): Promise<InviteManyResult> {
     const auditAction = PEOPLE_AUDIT_ACTIONS.invite;
     let acting_: Acting<C>;
@@ -674,10 +726,11 @@ export function createPeopleActions<G extends string, C extends string>(config: 
       await logForbidden(auditAction, error);
       return authFailure(error) ?? fail('unavailable', describeAwsError(error));
     }
-    let emails: string[], role: string, confirmedOutside: Set<string>;
+    let recipients: Array<{ email: string; name?: string }>, emails: string[], role: string, confirmedOutside: Set<string>;
     try {
       const raw = record(input);
-      emails = addressesOf(raw.emails);
+      recipients = recipientsOf(raw);
+      emails = recipients.map((r) => r.email);
       role = raw.role === undefined || raw.role === '' ? MEMBER_ROLE : typeof raw.role === 'string' ? raw.role : '';
       if (!isKnownRole(role, groupsKnown())) throw new InputError('Choose a role this site has.');
       if (roleRank(role) > 0) throw new InputError(`Add several at once gives Member or one of the site’s own roles. Invite ${roleLabel(role)}s one at a time: that role needs a reason and a recent sign-in.`);
@@ -702,7 +755,8 @@ export function createPeopleActions<G extends string, C extends string>(config: 
     const skipped: InviteManySkip[] = [];
     let stopped: 'failed' | 'time' | null = null;
     const startedAt = now();
-    for (const email of emails) {
+    for (const recipient of recipients) {
+      const { email, name } = recipient;
       if (stopped === null && invited.length + skipped.length > 0 && now() - startedAt > INVITE_MANY_TIME_BUDGET_MS) stopped = 'time';
       if (stopped !== null) {
         skipped.push({
@@ -713,7 +767,11 @@ export function createPeopleActions<G extends string, C extends string>(config: 
         continue;
       }
       const isOutside = outside.includes(email);
-      const result = await inviteAs(acting_, { email, role }, { auditAction, ...(isOutside && { outsideDomain: true }) });
+      const result = await inviteAs(
+        acting_,
+        { email, role, ...(name !== undefined && { name }) },
+        { auditAction, ...(isOutside && { outsideDomain: true }) },
+      );
       if (result.ok) invited.push(email);
       else if (result.code === 'step_up_required') return { ...result, invited, skipped };
       else if (result.code === 'refused' && result.guardrail === 'exists') skipped.push({ email, status: 'exists', reason: 'Already has an account.' });
@@ -1738,7 +1796,33 @@ export function createPeopleActions<G extends string, C extends string>(config: 
       const d = formOf(data);
       if (!d) return badForm();
       const confirmed = field(d, F.confirmedOutside);
-      return inviteMany({ emails: field(d, F.emails) ?? '', role: field(d, F.role) ?? '', ...(confirmed !== undefined && { confirmedOutside: confirmed }) });
+      const rawRecipients = field(d, F.recipients);
+      let recipients: InviteManyRecipient[] | undefined;
+      if (rawRecipients !== undefined && rawRecipients.trim() !== '') {
+        if (rawRecipients.length > INVITE_MANY_MAX_CHARS * 2) {
+          return Promise.resolve(
+            fail(
+              'invalid',
+              `That’s more text than ${INVITE_MANY_MAX} addresses need. Paste at most ${INVITE_MANY_MAX} at a time. Nothing was sent.`,
+            ),
+          );
+        }
+        try {
+          const parsed: unknown = JSON.parse(rawRecipients);
+          if (!Array.isArray(parsed)) {
+            return Promise.resolve(fail('invalid', 'That recipient list is invalid. Nothing was sent.'));
+          }
+          recipients = parsed as InviteManyRecipient[];
+        } catch {
+          return Promise.resolve(fail('invalid', 'That recipient list is invalid. Nothing was sent.'));
+        }
+      }
+      return inviteMany({
+        emails: field(d, F.emails) ?? '',
+        ...(recipients !== undefined && { recipients }),
+        role: field(d, F.role) ?? '',
+        ...(confirmed !== undefined && { confirmedOutside: confirmed }),
+      });
     },
     resend: (_prev, data) => (formOf(data) ? resend(targetFrom(data) as TargetInput) : badForm()),
     changeRole: (_prev, data) => {

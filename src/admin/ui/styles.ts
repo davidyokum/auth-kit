@@ -6,7 +6,8 @@
  */
 export const adminStyles = `
 /* Admin Mode Shell & Workspaces (auth-kit/admin/styles.css) */
-.admin-shell {
+.admin-shell,
+.ak-ad-shell {
   --ad-bg: var(--bg, #ffffff);
   --ad-surface: var(--surface, #f8fafc);
   --ad-ink: var(--text, #0f172a);
@@ -26,7 +27,8 @@ export const adminStyles = `
 }
 
 @media (prefers-color-scheme: dark) {
-  .admin-shell {
+  .admin-shell,
+  .ak-ad-shell {
     --ad-hair: var(--border, #2e3440);
     --ad-ok: #4ade80;
     --ad-warn: #fbbf24;
@@ -34,7 +36,8 @@ export const adminStyles = `
   }
 }
 
-.admin-main {
+.admin-main,
+.ak-ad-main {
   max-width: 1240px;
   margin: 0 auto;
   padding: 24px 20px 64px;
@@ -534,6 +537,14 @@ export const adminStyles = `
   grid-template-columns: minmax(0, 1fr) 360px;
   gap: 18px;
   align-items: start;
+}
+.ak-ad-split-layout[data-wide="true"] {
+  grid-template-columns: minmax(0, 1fr) 520px;
+}
+@media (max-width: 1080px) {
+  .ak-ad-split-layout[data-wide="true"] {
+    grid-template-columns: 1fr;
+  }
 }
 @media (max-width: 980px) {
   .ak-ad-split-layout {
@@ -1213,5 +1224,211 @@ dialog.ak-ad-modal::backdrop {
   border: 1px solid var(--ad-danger);
   border-radius: 6px;
   color: var(--ad-danger);
+}
+
+/* Bulk Invite & Email-to-Name Prediction */
+.ak-ad-predict-hint {
+  justify-self: start;
+  text-align: start;
+  margin-top: 2px;
+}
+.ak-ad-bulk-label,
+.ak-field-label {
+  font-weight: 600;
+  color: var(--ad-ink);
+}
+.ak-ad-bulk-stage-bar,
+.ak-bulk-stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+.ak-ad-bulk-review,
+.ak-bulk-review {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--ad-border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: var(--ad-surface);
+}
+.ak-ad-bulk-review-head,
+.ak-bulk-review-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ak-ad-bulk-summary,
+.ak-bulk-summary {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ad-ink);
+}
+.ak-ad-bulk-batch-actions,
+.ak-bulk-batch-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.ak-ad-bulk-list,
+.ak-bulk-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-block-size: 360px;
+  overflow-y: auto;
+}
+.ak-ad-bulk-row,
+.ak-bulk-row {
+  display: grid;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--ad-hair);
+  border-radius: 5px;
+  background: var(--ad-bg);
+}
+.ak-ad-bulk-row-top,
+.ak-bulk-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+}
+.ak-ad-bulk-email-wrap,
+.ak-bulk-email-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ak-ad-bulk-email,
+.ak-bulk-email {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ad-ink);
+  overflow-wrap: anywhere;
+}
+.ak-ad-bulk-tag,
+.ak-bulk-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--ad-border);
+  color: var(--ad-muted);
+  background: var(--ad-surface);
+  white-space: nowrap;
+}
+.ak-ad-bulk-tag[data-status="predicted"],
+.ak-bulk-tag[data-status="predicted"] {
+  color: var(--ad-accent);
+  border-color: color-mix(in srgb, var(--ad-accent) 45%, var(--ad-border));
+}
+.ak-ad-bulk-tag[data-status="accepted"],
+.ak-ad-bulk-tag[data-status="edited"],
+.ak-bulk-tag[data-status="accepted"],
+.ak-bulk-tag[data-status="edited"] {
+  color: var(--ad-ok);
+  border-color: color-mix(in srgb, var(--ad-ok) 45%, var(--ad-border));
+}
+.ak-ad-bulk-tag[data-status="outside"],
+.ak-bulk-tag[data-status="outside"] {
+  color: var(--ad-warn);
+  border-color: color-mix(in srgb, var(--ad-warn) 50%, var(--ad-border));
+}
+.ak-ad-bulk-row-actions,
+.ak-bulk-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ak-ad-bulk-mini-btn,
+.ak-bulk-mini-btn,
+.ak-ad-bulk-remove-btn,
+.ak-bulk-remove-btn {
+  appearance: none;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid var(--ad-border);
+  border-radius: 4px;
+  background: var(--ad-bg);
+  color: var(--ad-ink);
+  padding: 2px 7px;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.ak-ad-bulk-remove-btn,
+.ak-bulk-remove-btn {
+  color: var(--ad-muted);
+  padding: 2px 6px;
+}
+.ak-ad-bulk-mini-btn:hover,
+.ak-bulk-mini-btn:hover,
+.ak-ad-bulk-remove-btn:hover,
+.ak-bulk-remove-btn:hover {
+  background: var(--ad-surface);
+  color: var(--ad-ink);
+}
+.ak-ad-bulk-mini-btn:focus-visible,
+.ak-bulk-mini-btn:focus-visible,
+.ak-ad-bulk-remove-btn:focus-visible,
+.ak-bulk-remove-btn:focus-visible {
+  outline: 2px solid var(--ad-focus);
+  outline-offset: 2px;
+}
+.ak-ad-bulk-names,
+.ak-bulk-names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+@media (max-width: 520px) {
+  .ak-ad-bulk-names,
+  .ak-bulk-names {
+    grid-template-columns: 1fr;
+  }
+}
+.ak-ad-bulk-name-field,
+.ak-bulk-name-field {
+  display: grid;
+  gap: 3px;
+  font-size: 11.5px;
+}
+.ak-ad-bulk-name-field > span,
+.ak-bulk-name-field > span {
+  color: var(--ad-muted);
+  font-weight: 600;
+}
+.ak-ad-bulk-name-field input,
+.ak-bulk-name-field input {
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 8px;
+  border: 1px solid var(--ad-border);
+  border-radius: 4px;
+  background: var(--ad-bg);
+  color: var(--ad-ink);
+  width: 100%;
+  box-sizing: border-box;
+}
+.ak-ad-bulk-name-field input:focus-visible,
+.ak-bulk-name-field input:focus-visible {
+  outline: 2px solid var(--ad-focus);
+  outline-offset: 1px;
 }
 `.trim();
