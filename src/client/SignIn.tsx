@@ -7,6 +7,7 @@ import { type AuthTheme, type ThemeFamily, resolveTheme } from '../themes/index.
 import { AuthenticatorSetup } from './AuthenticatorSetup.js';
 import { tagged, useDriver } from './driver.js';
 import { type AccountNotices, resolveNotices } from './notices.js';
+import { type PreApprovedSignIn, resolvePreApproved } from './pre-approved.js';
 import type { AccountNoticeEvent } from '../shared/notices.js';
 import { ChooseFirstCredential, type FirstCredential } from './ChooseFirstCredential.js';
 import { ACCESS_HELP, ACCESS_LINE, CONTACT, type CopyContext, ERRORS, FIRST_VISIT, type HelpTopic, SIGN_IN, SIMPLE_SIGN_IN, STATUS, TROUBLE, contactLines, helpScreen } from './copy.js';
@@ -108,6 +109,12 @@ export interface SignInProps extends StyleProps, PasswordCheckOptions {
    * promise "We'll email you a note when your password changes." ahead of time.
    */
   notices?: AccountNotices;
+  /**
+   * Pre-approved (eligible) sign-in provisioning (`createPreApprovedSignInRoute` in `auth-kit/accounts`):
+   * pass `true` (or `{ url }`) once mounted at `/api/auth-kit/pre-approved` so pre-approved people
+   * are silently provisioned before their emailed sign-in code is sent.
+   */
+  preApproved?: PreApprovedSignIn;
   /** The `next` search parameter. Goes through `safeRedirect` (same-site paths only). */
   next?: string | null;
   /** Where to go when `next` is missing or unsafe. Default `/`. */
@@ -318,6 +325,7 @@ export function SignIn(props: SignInProps) {
   /** The first factor last asked for: a passkey sign-in sets this browser's passkey hint (register A5a). */
   const methodRef = useRef<'passkey' | 'password' | 'email-code' | null>(null);
   const notices = useMemo(() => resolveNotices(props.notices, 'SignIn'), [props.notices]);
+  const preApprovedConfig = useMemo(() => resolvePreApproved(props.preApproved, 'SignIn'), [props.preApproved]);
   const pendingNotice = useRef<AccountNoticeEvent | null>(null);
   const uid = useId();
   const ids = { email: `${uid}-email`, password: `${uid}-password`, code: `${uid}-code`, newPassword: `${uid}-new-password` };
@@ -570,13 +578,35 @@ export function SignIn(props: SignInProps) {
   function sendEmailCode() {
     if (!requireEmail()) return;
     methodRef.current = 'email-code';
-    void attempt(firstFactor('email-code', () => driver.requestEmailCode(email), driver.decoyPasskeyPrompt), 'sign-in', STATUS.sendingCode);
+    void attempt(
+      firstFactor(
+        'email-code',
+        async () => {
+          if (preApprovedConfig) await driver.preparePreApprovedSignIn(preApprovedConfig, email);
+          return driver.requestEmailCode(email);
+        },
+        driver.decoyPasskeyPrompt,
+      ),
+      'sign-in',
+      STATUS.sendingCode,
+    );
   }
 
   function resendEmailCode() {
     if (!requireEmail()) return;
     void (async () => {
-      const kind = await attempt(firstFactor('email-code', () => driver.requestEmailCode(email), driver.decoyPasskeyPrompt), 'sign-in', STATUS.sendingCode);
+      const kind = await attempt(
+        firstFactor(
+          'email-code',
+          async () => {
+            if (preApprovedConfig) await driver.preparePreApprovedSignIn(preApprovedConfig, email);
+            return driver.requestEmailCode(email);
+          },
+          driver.decoyPasskeyPrompt,
+        ),
+        'sign-in',
+        STATUS.sendingCode,
+      );
       if (kind === null) setView((v) => (v.name === 'email-code' ? { ...v, resentAt: Date.now() } : v));
     })();
   }

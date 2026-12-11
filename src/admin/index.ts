@@ -71,7 +71,7 @@ export {
   type OwnerWarningOptions,
   type InviteExpirySweepOptions,
 } from './sweep.js';
-export { PEOPLE_AUDIT_ACTIONS, ACCOUNT_AUDIT_ACTIONS, SIGN_UP_ACTOR, UNVERIFIED_SWEEP_ACTOR } from './audit-actions.js';
+export { PEOPLE_AUDIT_ACTIONS, ACCOUNT_AUDIT_ACTIONS, SIGN_UP_ACTOR, UNVERIFIED_SWEEP_ACTOR, PRE_APPROVED_ACTOR } from './audit-actions.js';
 export {
   roleUpgradeRequestEmail,
   roleUpgradeDecisionEmail,
@@ -286,6 +286,20 @@ export {
   type ReleaseNotesSnapshot,
   type ReleaseNotesStore,
 } from './releases.js';
+export {
+  createEligiblePeopleStore,
+  createEligiblePeopleActions,
+  type EligiblePersonDraft,
+  type EligiblePeopleStore,
+  type EligiblePeopleActionsConfig,
+  type EligiblePeopleActions,
+} from './eligible-people.js';
+export {
+  PRE_APPROVED_SIGN_IN_PATH,
+  PRE_APPROVED_MAX_LIST,
+  type EligiblePersonRecord,
+  type EligiblePeopleMap,
+} from '../shared/pre-approved.js';
 export {
   createDirectoryAdminActions,
   createSettingsAdminActions,

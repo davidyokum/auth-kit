@@ -63,6 +63,8 @@ export const SITE_SETTING = {
   roleUpgradeRequests: 'admin-role-upgrade-requests',
   /** Optional Admin-managed release notes / What's New announcements (`createReleaseNotesStore`). */
   releaseNotes: 'admin-release-notes',
+  /** Pre-approved (eligible) people who may self-provision via emailed code or be invited later (`createEligiblePeopleStore`). */
+  eligiblePeople: 'admin-eligible-people',
   /** Prefix for cropped headshot binary records (`user-avatar:<24-char-hex-sha256>`). */
   avatarPrefix: 'user-avatar:',
 } as const;

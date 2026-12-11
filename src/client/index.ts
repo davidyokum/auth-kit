@@ -128,6 +128,8 @@ export { AccountProfileCard, type AccountProfileCardProps } from './AccountProfi
 export { RoleUpgradeRequestCard, type RoleUpgradeRequestCardProps } from './RoleUpgradeRequestCard.js';
 export type { RequestableRoleOption, RoleUpgradeRequest, RoleUpgradeStatus } from '../shared/admin-types.js';
 export { sendAccountNotice, type AccountNotices } from './notices.js';
+export { preparePreApprovedSignIn, type PreApprovedSignIn } from './pre-approved.js';
+export { PRE_APPROVED_SIGN_IN_PATH } from '../shared/pre-approved.js';
 // The passkey hint (register A5a): for sites building their own screens. ChooseFirstCredential, SignIn,
 // SignUp, and MyAccount already set and clear it.
 export { rememberPasskey, forgetPasskey, hasPasskeyHint, passkeyHintSkipped, PASSKEY_HINT_SKIPS } from './passkey-hint.js';

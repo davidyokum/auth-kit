@@ -1,10 +1,11 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useActionState, useId, useMemo, useRef, useState } from 'react';
+import { useActionState, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { PersonAvatar } from '../../client/Avatar.js';
 import type { RequestableRoleOption, RoleUpgradeRequest } from '../../shared/admin-types.js';
 import { ADMIN_ROLE_RANK, OWNER_GROUP } from '../../shared/policy.js';
+import type { EligiblePersonRecord } from '../../shared/pre-approved.js';
 import {
   CORE_GOVERNANCE_ROLES,
   LEGACY_ADMIN_ROLES,
@@ -34,6 +35,7 @@ import {
 import { BulkInviteEditor } from './BulkInviteEditor.js';
 import { EditRequestsPanel } from './EditRequestsPanel.js';
 import { PendingRequestsTable } from './PendingRequestsPanel.js';
+import { PreApprovedPanel } from './PreApprovedPanel.js';
 import {
   AdminCloseIcon,
   AdminModalDialog,
@@ -56,6 +58,9 @@ import {
 export interface PeopleWorkspaceActions {
   readonly invite?: FormAction;
   readonly inviteMany?: FormAction;
+  readonly preApproveMany?: FormAction;
+  readonly inviteEligible?: FormAction;
+  readonly removeEligible?: FormAction;
   readonly resend?: FormAction;
   readonly changeRole?: FormAction;
   readonly transferOwnership?: FormAction;
@@ -83,6 +88,7 @@ export interface PeopleWorkspaceExtraTab {
 export interface PeopleWorkspaceProps {
   readonly viewer: Viewer;
   readonly people: PeopleList;
+  readonly eligiblePeople?: readonly EligiblePersonRecord[];
   readonly accessRequests: AccessRequestList;
   readonly actions: PeopleWorkspaceActions;
   readonly profiles?: DirectoryProfileMap;
@@ -109,8 +115,8 @@ type StatusFilter = 'all' | 'active' | 'invited' | 'disabled';
 type DrawerState =
   | { readonly kind: 'closed' }
   | { readonly kind: 'person'; readonly person: PersonRow }
-  | { readonly kind: 'invite-one' }
-  | { readonly kind: 'invite-many' };
+  | { readonly kind: 'invite-one'; readonly defaultDelivery?: 'send-invite' | 'pre-approve' }
+  | { readonly kind: 'invite-many'; readonly defaultDelivery?: 'send-invite' | 'pre-approve' };
 
 const PAGE_SIZE = 25;
 
@@ -484,6 +490,7 @@ function MemberInspectorDrawer({
 
 function InviteDrawer({
   mode,
+  defaultDelivery = 'send-invite',
   viewer,
   appRoles,
   roleCatalog,
@@ -492,12 +499,15 @@ function InviteDrawer({
   signIn,
   inviteAction,
   inviteManyAction,
+  preApproveAction,
   existingEmails,
+  eligibleEmails,
   stepUpHref,
   onChangeMode,
   onClose,
 }: {
   readonly mode: 'one' | 'many';
+  readonly defaultDelivery?: 'send-invite' | 'pre-approve';
   readonly viewer: Viewer;
   readonly appRoles: readonly string[];
   readonly roleCatalog: RolePolicyCatalog;
@@ -506,16 +516,30 @@ function InviteDrawer({
   readonly signIn?: SignInSettings;
   readonly inviteAction?: FormAction;
   readonly inviteManyAction?: FormAction;
+  readonly preApproveAction?: FormAction;
   readonly existingEmails: ReadonlySet<string>;
+  readonly eligibleEmails: ReadonlySet<string>;
   readonly stepUpHref?: string;
   readonly onChangeMode: (mode: 'one' | 'many') => void;
   readonly onClose: () => void;
 }): ReactNode {
+  const deliveryId = useId();
   const [oneEmail, setOneEmail] = useState('');
   const [oneName, setOneName] = useState('');
   const [oneRole, setOneRole] = useState<string>(MEMBER_ROLE);
+  const [oneDelivery, setOneDelivery] = useState<'send-invite' | 'pre-approve'>(
+    preApproveAction ? defaultDelivery : 'send-invite',
+  );
+
+  useEffect(() => {
+    setOneDelivery(preApproveAction ? defaultDelivery : 'send-invite');
+  }, [defaultDelivery, preApproveAction]);
 
   const [oneRes, runOne, sendingOne] = useActionState(inviteAction ?? unavailableFormAction, null);
+  const [onePreApproveRes, runOnePreApprove, savingOnePreApprove] = useActionState(
+    preApproveAction ?? unavailableFormAction,
+    null,
+  );
 
   const domains = inviteDomains.map((d) => d.toLowerCase().replace(/^@/, ''));
   const oneDomain = oneEmail.includes('@') ? oneEmail.slice(oneEmail.lastIndexOf('@') + 1).toLowerCase() : '';
@@ -536,14 +560,31 @@ function InviteDrawer({
   const signInMode = normalizeSignIn(signIn).mode;
   const detail = peopleActionDetails(inviteMode, { signInMode }).invite;
   const needsReason = roleRank(oneRole) >= ADMIN_ROLE_RANK['admin-content-people'];
+  const canOnePreApprove = Boolean(preApproveAction) && roleRank(oneRole) === 0;
+  const isOnePreApprove = canOnePreApprove && oneDelivery === 'pre-approve';
+  const activeOneRes = isOnePreApprove ? onePreApproveRes : oneRes;
+  const activeOneRun = isOnePreApprove ? runOnePreApprove : runOne;
+  const activeOnePending = sendingOne || savingOnePreApprove;
 
   return (
     <aside className="ak-ad-side-panel" aria-label={mode === 'one' ? 'Invite one person' : 'Invite several people'}>
       <div className="ak-ad-panel-stack">
         <div className="ak-ad-panel-head">
           <div>
-            <h3 className="ak-ad-panel-title">{mode === 'one' ? 'Invite person' : 'Invite several at once'}</h3>
-            <p className="ak-ad-cell-sub">{mode === 'one' ? detail.now : `Paste up to ${INVITE_MANY_MAX} email addresses and review predicted names.`}</p>
+            <h3 className="ak-ad-panel-title">
+              {mode === 'one'
+                ? isOnePreApprove
+                  ? 'Pre-approve person'
+                  : 'Invite person'
+                : 'Add several at once'}
+            </h3>
+            <p className="ak-ad-cell-sub">
+              {mode === 'one'
+                ? isOnePreApprove
+                  ? 'Save their address so they can sign in with a code anytime, without emailing them yet.'
+                  : detail.now
+                : `Paste up to ${INVITE_MANY_MAX} email addresses, review predicted names, and pre-approve or invite.`}
+            </p>
           </div>
           <button type="button" className="ak-ad-icon-btn" aria-label="Close drawer" onClick={onClose}>
             <AdminCloseIcon />
@@ -564,7 +605,7 @@ function InviteDrawer({
         ) : null}
 
         {mode === 'one' ? (
-          <form action={runOne} className="ak-ad-panel-form">
+          <form action={activeOneRun} className="ak-ad-panel-form">
             <label className="ak-ad-field">
               <span>Email address</span>
               <input
@@ -604,28 +645,83 @@ function InviteDrawer({
               <span>Role</span>
               <AdminSelect name={F.role} fullWidth size="md" value={oneRole} onChange={setOneRole} options={oneRoleOptions} />
             </div>
-            <ReasonField required={needsReason} {...(needsReason && { label: `Reason (required for ${roleLabel(oneRole)})` })} />
+            {canOnePreApprove ? (
+              <fieldset className="ak-ad-delivery-choice">
+                <legend>Delivery</legend>
+                <label className="ak-ad-delivery-opt" data-selected={oneDelivery === 'pre-approve' ? 'true' : undefined}>
+                  <input
+                    type="radio"
+                    name={`${deliveryId}-one-delivery`}
+                    value="pre-approve"
+                    checked={oneDelivery === 'pre-approve'}
+                    onChange={() => setOneDelivery('pre-approve')}
+                  />
+                  <span>
+                    <strong>Pre-approve for self sign-in (no email)</strong>
+                    <small>No 7-day expiry; you can send an invite anytime later.</small>
+                  </span>
+                </label>
+                <label className="ak-ad-delivery-opt" data-selected={oneDelivery === 'send-invite' ? 'true' : undefined}>
+                  <input
+                    type="radio"
+                    name={`${deliveryId}-one-delivery`}
+                    value="send-invite"
+                    checked={oneDelivery === 'send-invite'}
+                    onChange={() => setOneDelivery('send-invite')}
+                  />
+                  <span>
+                    <strong>Send invitation email now</strong>
+                    <small>Emails a branded invite (expires in 7 days if unused).</small>
+                  </span>
+                </label>
+              </fieldset>
+            ) : preApproveAction ? (
+              <p className="ak-ad-muted-note">Admin roles are invited immediately (with a reason in the audit log).</p>
+            ) : null}
+            {isOnePreApprove ? (
+              <input
+                type="hidden"
+                name={F.recipients}
+                value={JSON.stringify([{ email: oneEmail, name: oneName.trim() }])}
+              />
+            ) : (
+              <ReasonField required={needsReason} {...(needsReason && { label: `Reason (required for ${roleLabel(oneRole)})` })} />
+            )}
             {oneOutside ? (
               <label className="ak-ad-inline-check ak-ad-warn-check">
-                <input type="checkbox" name={F.confirmOutsideDomain} required />
+                <input
+                  type="checkbox"
+                  name={isOnePreApprove ? F.confirmedOutside : F.confirmOutsideDomain}
+                  value={isOnePreApprove ? oneEmail : 'on'}
+                  required
+                />
                 <span>
                   {oneEmail} is outside the usual domains ({domains.join(', ')}). Confirm this address is intentional.
                 </span>
               </label>
             ) : null}
             {oneRole === 'superadmin' ? <p className="ak-ad-inline-warn">{SUPERADMIN_GRANT_NOTE}</p> : null}
-            <button type="submit" className="ak-ad-btn-primary" disabled={sendingOne}>
-              {sendingOne ? 'Sending invite…' : 'Send invitation'}
+            <button type="submit" className="ak-ad-btn-primary" disabled={activeOnePending}>
+              {activeOnePending
+                ? isOnePreApprove
+                  ? 'Pre-approving…'
+                  : 'Sending invite…'
+                : isOnePreApprove
+                  ? 'Pre-approve (no email)'
+                  : 'Send invitation'}
             </button>
-            <ActionResultMessage result={oneRes} {...(stepUpHref !== undefined && { stepUpHref })} />
+            <ActionResultMessage result={activeOneRes} {...(stepUpHref !== undefined && { stepUpHref })} />
           </form>
         ) : (
           <BulkInviteEditor
             variant="workspace"
             action={inviteManyAction ?? unavailableFormAction}
+            {...(preApproveAction !== undefined && { preApproveAction })}
             roleOptions={manyRoleOptions}
             inviteDomains={inviteDomains}
             existingEmails={existingEmails}
+            eligibleEmails={eligibleEmails}
+            defaultDelivery={defaultDelivery}
           />
         )}
       </div>
@@ -639,6 +735,7 @@ function InviteDrawer({
 export function PeopleWorkspace({
   viewer,
   people,
+  eligiblePeople,
   accessRequests,
   actions,
   profiles,
@@ -688,6 +785,10 @@ export function PeopleWorkspace({
   const existingEmails = useMemo(
     () => new Set(peopleList.map((p) => p.email.toLowerCase())),
     [peopleList],
+  );
+  const eligibleEmails = useMemo(
+    () => new Set((eligiblePeople ?? []).map((p) => p.email.toLowerCase())),
+    [eligiblePeople],
   );
 
   const ownerCount = useMemo(
@@ -751,6 +852,9 @@ export function PeopleWorkspace({
   const tabs = useMemo(
     () => [
       { id: 'directory', label: 'Directory', badge: people.state === 'ok' ? peopleList.length : undefined },
+      ...(eligiblePeople !== undefined
+        ? [{ id: 'pre-approved', label: 'Pre-approved', badge: eligiblePeople.length || undefined }]
+        : []),
       ...(rolePolicy ? [{ id: 'roles', label: 'Role Matrix', badge: customRoles.length > 0 ? `+${customRoles.length}` : undefined }] : []),
       ...(accessRequests.state !== 'off'
         ? [{ id: 'requests', label: 'Access Requests', badge: pendingAccessCount || undefined }]
@@ -763,6 +867,7 @@ export function PeopleWorkspace({
     [
       accessRequests.state,
       customRoles.length,
+      eligiblePeople,
       extraTabs,
       pendingAccessCount,
       pendingUpgradeCount,
@@ -783,7 +888,7 @@ export function PeopleWorkspace({
           <h1 className="ak-ad-page-title">People &amp; roles</h1>
           <p className="ak-ad-cell-sub">
             {people.state === 'ok'
-              ? `${peopleList.length} ${peopleList.length === 1 ? 'account' : 'accounts'} in directory · governance controls stay code-locked`
+              ? `${peopleList.length} ${peopleList.length === 1 ? 'account' : 'accounts'} in directory${eligiblePeople && eligiblePeople.length > 0 ? ` · ${eligiblePeople.length} pre-approved` : ''} · governance controls stay code-locked`
               : 'Directory snapshot'}
           </p>
         </div>
@@ -793,7 +898,7 @@ export function PeopleWorkspace({
             <button
               type="button"
               className="ak-ad-btn-primary"
-              onClick={() => setDrawer({ kind: 'invite-one' })}
+              onClick={() => setDrawer({ kind: 'invite-one', defaultDelivery: 'send-invite' })}
             >
               + Invite person
             </button>
@@ -801,9 +906,21 @@ export function PeopleWorkspace({
               <button
                 type="button"
                 className="ak-ad-btn-secondary"
-                onClick={() => setDrawer({ kind: 'invite-many' })}
+                onClick={() => setDrawer({ kind: 'invite-many', defaultDelivery: 'send-invite' })}
               >
                 Invite several
+              </button>
+            ) : null}
+            {actions.preApproveMany ? (
+              <button
+                type="button"
+                className="ak-ad-btn-secondary"
+                onClick={() => {
+                  setActiveTab('directory');
+                  setDrawer({ kind: 'invite-many', defaultDelivery: 'pre-approve' });
+                }}
+              >
+                Pre-approve
               </button>
             ) : null}
           </div>
@@ -1019,6 +1136,7 @@ export function PeopleWorkspace({
             ) : drawer.kind === 'invite-one' || drawer.kind === 'invite-many' ? (
               <InviteDrawer
                 mode={drawer.kind === 'invite-one' ? 'one' : 'many'}
+                {...(drawer.defaultDelivery !== undefined && { defaultDelivery: drawer.defaultDelivery })}
                 viewer={viewer}
                 appRoles={appRoles}
                 roleCatalog={roleCatalog}
@@ -1027,15 +1145,44 @@ export function PeopleWorkspace({
                 signIn={signIn}
                 inviteAction={actions.invite}
                 inviteManyAction={actions.inviteMany}
+                preApproveAction={actions.preApproveMany}
                 existingEmails={existingEmails}
+                eligibleEmails={eligibleEmails}
                 stepUpHref={stepUpHref}
-                onChangeMode={(m) => setDrawer({ kind: m === 'one' ? 'invite-one' : 'invite-many' })}
+                onChangeMode={(m) =>
+                  setDrawer({
+                    kind: m === 'one' ? 'invite-one' : 'invite-many',
+                    ...(drawer.defaultDelivery !== undefined && { defaultDelivery: drawer.defaultDelivery }),
+                  })
+                }
                 onClose={() => setDrawer({ kind: 'closed' })}
               />
             ) : null}
           </div>
         )}
       </AdminUntilFoundPanel>
+
+      {eligiblePeople !== undefined ? (
+        <AdminUntilFoundPanel
+          id={`${baseId}-panel-pre-approved`}
+          labelledBy={`${baseId}-tab-pre-approved`}
+          active={resolvedTab === 'pre-approved'}
+          onReveal={() => setActiveTab('pre-approved')}
+        >
+          <PreApprovedPanel
+            people={eligiblePeople}
+            roleCatalog={roleCatalog}
+            customRoles={customRoles}
+            canManage={canManagePeople}
+            inviteEligibleAction={actions.inviteEligible}
+            removeEligibleAction={actions.removeEligible}
+            onOpenPreApprove={() => {
+              setActiveTab('directory');
+              setDrawer({ kind: 'invite-many', defaultDelivery: 'pre-approve' });
+            }}
+          />
+        </AdminUntilFoundPanel>
+      ) : null}
 
       {rolePolicy ? (
         <AdminUntilFoundPanel

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { createElement as h } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { FormAction, PeopleList } from '../../src/admin/index.js';
+import type { FormAction, InviteManyResult, PeopleList } from '../../src/admin/index.js';
 import { PeopleWorkspace } from '../../src/admin/ui/index.js';
 
 afterEach(() => cleanup());
@@ -143,5 +143,72 @@ describe('Bulk invite UI with email-to-name prediction', () => {
     await user.click(within(review).getByRole('button', { name: 'Clear all names' }));
     expect(within(review).getByLabelText<HTMLInputElement>('First name for ada.lovelace@example.org').value).toBe('');
     expect(within(review).getByLabelText<HTMLInputElement>('Last name for grace.hopper@example.org').value).toBe('');
+  });
+
+  it('supports pre-approving in bulk without email and batch-inviting from the Pre-approved tab', async () => {
+    const user = userEvent.setup();
+    const preApproveMany = vi.fn<FormAction>().mockResolvedValue({
+      ok: true,
+      message: 'Pre-approved 2 people as Member (no emails sent).',
+      invited: ['ada.lovelace@example.org', 'grace.hopper@example.org'],
+      skipped: [],
+    } as InviteManyResult);
+    const inviteEligible = vi.fn<FormAction>().mockResolvedValue({
+      ok: true,
+      message: 'Sent 1 invite.',
+      invited: ['ada.lovelace@example.org'],
+      skipped: [],
+    } as InviteManyResult);
+
+    render(
+      h(PeopleWorkspace, {
+        viewer: { sub: 'o-1', groups: ['owner'], capabilities: ['people.read', 'people.manage'] },
+        people: PEOPLE,
+        eligiblePeople: [
+          {
+            email: 'ada.lovelace@example.org',
+            firstName: 'Ada',
+            lastName: 'Lovelace',
+            role: 'member',
+            addedAt: '2026-12-10T12:00:00.000Z',
+            addedBySub: 'o-1',
+          },
+          {
+            email: 'grace.hopper@example.org',
+            firstName: 'Grace',
+            lastName: 'Hopper',
+            role: 'member',
+            addedAt: '2026-12-10T12:00:00.000Z',
+            addedBySub: 'o-1',
+          },
+        ],
+        accessRequests: { state: 'off' },
+        actions: {
+          invite: vi.fn<FormAction>(),
+          inviteMany: vi.fn<FormAction>(),
+          preApproveMany,
+          inviteEligible,
+          removeEligible: vi.fn<FormAction>(),
+        },
+      }),
+    );
+
+    // 1. Open Pre-approve drawer, stage emails, and submit via preApproveMany.
+    await user.click(screen.getByRole('button', { name: 'Pre-approve' }));
+    const textarea = screen.getByLabelText(/Email addresses/i);
+    await user.type(textarea, 'kat.johnson@example.org');
+    fireEvent.keyDown(textarea, { key: 'Enter', isComposing: false, keyCode: 13 });
+
+    await user.click(screen.getByRole('button', { name: 'Pre-approve 1 person (no email)' }));
+    await waitFor(() => expect(preApproveMany).toHaveBeenCalledTimes(1));
+
+    // 2. Switch to Pre-approved tab, select Ada, and click Send invite email (1).
+    await user.click(screen.getByRole('tab', { name: /Pre-approved/i }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select ada.lovelace@example.org' }));
+    await user.click(screen.getByRole('button', { name: 'Send invite email (1)' }));
+    await waitFor(() => expect(inviteEligible).toHaveBeenCalledTimes(1));
+
+    const sentPayload = inviteEligible.mock.calls[0]![1].get('emails');
+    expect(JSON.parse(typeof sentPayload === 'string' ? sentPayload : '[]')).toEqual(['ada.lovelace@example.org']);
   });
 });

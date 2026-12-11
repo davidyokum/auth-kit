@@ -41,8 +41,12 @@ export const ACCOUNT_AUDIT_ACTIONS = {
   inviteWelcomeReset: 'settings.inviteWelcome.reset',
   testEmailSend: 'settings.email.sendTest',
   releaseNotes: 'settings.releaseNotes',
+  eligibleAdd: 'people.eligible.add',
+  eligibleRemove: 'people.eligible.remove',
+  eligibleClaim: 'people.eligible.claim',
 } as const;
 
 /** The system actors account creation writes as. */
 export const SIGN_UP_ACTOR = Object.freeze({ sub: 'system:sign-up', kind: 'system' as const });
 export const UNVERIFIED_SWEEP_ACTOR = Object.freeze({ sub: 'system:unverified-sweep', kind: 'system' as const });
+export const PRE_APPROVED_ACTOR = Object.freeze({ sub: 'system:pre-approved', kind: 'system' as const });

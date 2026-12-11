@@ -47,6 +47,7 @@ import type { BreachedPasswordCheck } from './breached.js';
 import type { FirstCredentialStage } from './ChooseFirstCredential.js';
 import type { ClientAuthFactors } from './ladder.js';
 import { sendAccountNotice } from './notices.js';
+import { preparePreApprovedSignIn } from './pre-approved.js';
 import { type PasskeyPromptOptions, decoyPasskeyPrompt } from './parity.js';
 import { hasPasskeyHint, passkeyHintSkipped, rememberPasskey } from './passkey-hint.js';
 import { breachedPasswordProblem } from './PasswordForm.js';
@@ -92,6 +93,8 @@ export interface DriverEffects {
   readonly dismissPasskeyOffer: (userId: string | undefined) => void;
   /** Asks the site's notice route to email the account (register A10). */
   readonly sendAccountNotice: (notices: { url: string; fetch?: typeof fetch } | null, event: AccountNoticeEvent) => Promise<boolean>;
+  /** Provisions a pre-approved (eligible) account before requesting an emailed code. */
+  readonly preparePreApprovedSignIn: (config: { url: string; fetch?: typeof fetch } | null, email: string) => Promise<void>;
   /** Posts the sign-up or request form to the site's route. */
   readonly postAccountForm: (url: string, payload: Record<string, unknown>, options?: { fetch?: typeof fetch; helpAddress?: string; networkMessage?: string }) => Promise<PostOutcome>;
   /** "Ask for access instead" hands the typed address to the request form (sessionStorage). */
@@ -243,6 +246,7 @@ export const LIVE_DRIVER: ClientDriver = Object.freeze({
     }
   },
   sendAccountNotice: (notices: { url: string; fetch?: typeof fetch } | null, event: AccountNoticeEvent) => sendAccountNotice(notices, event),
+  preparePreApprovedSignIn: (config: { url: string; fetch?: typeof fetch } | null, email: string) => preparePreApprovedSignIn(config, email),
   postAccountForm: (url: string, payload: Record<string, unknown>, options?: { fetch?: typeof fetch; helpAddress?: string; networkMessage?: string }) => postAccountForm(url, payload, options),
   handOffEmail: (email: string) => handOffEmail(email),
   takeHandedOffEmail: () => takeHandedOffEmail(),

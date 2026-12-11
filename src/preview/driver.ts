@@ -80,6 +80,7 @@ export function previewDriver(options: PreviewDriverOptions): ClientDriver {
     saveName: refused<void>('saveName'),
     decoyPasskeyPrompt: refused<never>('decoyPasskeyPrompt'),
     sendAccountNotice: refused<boolean>('sendAccountNotice'),
+    preparePreApprovedSignIn: refused<void>('preparePreApprovedSignIn'),
     postAccountForm: refused<never>('postAccountForm'),
     breachedPasswordProblem: refused<string | null>('breachedPasswordProblem'),
     writeClipboard: refused<void>('writeClipboard'),

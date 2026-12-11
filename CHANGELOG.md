@@ -4,6 +4,20 @@ All notable changes to auth-kit. Versions follow [Semantic Versioning](https://s
 
 From 0.1.21, every section opens with its release line, which sites' upgrade PRs read ([ADR 0030](docs/decisions/0030-upgrades-by-pull-request.md)): `Upgrade: patch|minor|major. Site steps: none|see Migration. Security: none|<what it fixes>.` A **patch** needs nothing from a site and merges on its own there once checks pass. Anything a site must do (copy a file, new CSS, a prop, a setting) makes it at least a **minor**, with a `### Migration` section. `scripts/check-changelog.mjs` holds every section to it.
 
+## [0.2.0-alpha.4] - 2026-12-11
+
+Upgrade: patch. Site steps: none. Security: none.
+
+### Added
+
+- **Pre-approved (eligible) people without upfront invitation emails (`src/admin/eligible-people.ts`, `src/accounts/pre-approved-route.ts`, `src/admin/ui/PreApprovedPanel.tsx`, `src/client/SignIn.tsx`)**: Added `createEligiblePeopleStore`, `createEligiblePeopleActions` (`preApproveMany`, `inviteEligible`, `removeEligible`), and `createPreApprovedSignInRoute` (`/api/auth-kit/pre-approved`) so admins can pre-approve people in single or bulk mode (with predicted first/last names and roles) without creating Cognito accounts or sending emails yet (no 7-day expiry).
+- **Pre-approved tab with multi-select batch invites (`src/admin/ui/PeopleWorkspace.tsx`, `src/admin/ui/BulkInviteEditor.tsx`)**: Added a delivery choice (**Pre-approve for self sign-in** vs. **Send invite emails now**) and a **Pre-approved** tab where admins can select any subset of pre-approved people and send invitation emails on demand or remove them.
+- **Zero-enumeration pre-approved sign-in hook (`src/client/pre-approved.ts`)**: `SignIn` (`preApproved`) silently provisions pre-approved accounts right before requesting an emailed sign-in code while keeping identical `200 { ok: true }` parity responses for unknown addresses.
+
+### Fixed
+
+- **Drawer close icon alignment (`src/admin/ui/styles.ts`)**: Added `padding: 0; flex-shrink: 0;` on `.ak-ad-icon-btn` so the close button icon renders unclipped inside the side drawer header.
+
 ## [0.2.0-alpha.3] - 2026-12-10
 
 Upgrade: patch. Site steps: none. Security: none.

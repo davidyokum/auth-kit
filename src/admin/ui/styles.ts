@@ -342,6 +342,8 @@ export const adminStyles = `
   color: var(--ad-muted);
   border: 1px solid var(--ad-border);
   border-radius: 4px;
+  padding: 0;
+  flex-shrink: 0;
   width: 28px;
   height: 28px;
   display: inline-flex;
@@ -1430,5 +1432,76 @@ dialog.ak-ad-modal::backdrop {
 .ak-bulk-name-field input:focus-visible {
   outline: 2px solid var(--ad-focus);
   outline-offset: 1px;
+}
+
+/* Pre-approved delivery choices & multi-select action bar */
+.ak-ad-delivery-choice {
+  border: 1px solid var(--ad-border);
+  border-radius: 6px;
+  padding: 9px 11px;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  background: var(--ad-surface);
+}
+.ak-ad-delivery-choice legend {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ad-ink);
+  padding: 0 4px;
+}
+.ak-ad-delivery-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--ad-hair);
+  background: var(--ad-bg);
+  cursor: pointer;
+}
+.ak-ad-delivery-opt[data-selected="true"] {
+  border-color: var(--ad-accent);
+}
+.ak-ad-delivery-opt input[type="radio"] {
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--ad-accent);
+}
+.ak-ad-delivery-opt span {
+  display: grid;
+  gap: 2px;
+  font-size: 12.5px;
+}
+.ak-ad-delivery-opt small {
+  font-size: 11.5px;
+  color: var(--ad-muted);
+  line-height: 1.35;
+}
+.ak-ad-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--ad-accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ad-accent) 6%, var(--ad-bg));
+}
+.ak-ad-check-col {
+  width: 36px;
+  text-align: center !important;
+}
+.ak-ad-check-col input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--ad-accent);
+  cursor: pointer;
+}
+.ak-ad-bulk-tag[data-status="eligible"],
+.ak-bulk-tag[data-status="eligible"] {
+  color: var(--ad-accent);
+  border-color: color-mix(in srgb, var(--ad-accent) 45%, var(--ad-border));
 }
 `.trim();

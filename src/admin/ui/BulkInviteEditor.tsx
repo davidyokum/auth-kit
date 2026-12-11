@@ -6,7 +6,7 @@ import { type NamePredictionSource, parseInviteEntries } from '../invite-list.js
 import { PEOPLE_FORM_FIELDS as F, INVITE_MANY_MAX, type InviteManyRecipient, type InviteManyResult } from '../types.js';
 import type { FormAction } from '../types.js';
 import { AdminCheckIcon, AdminCloseIcon, AdminSelect } from './primitives.js';
-import { ActionResultMessage } from './shared.js';
+import { ActionResultMessage, unavailableFormAction } from './shared.js';
 
 const EMAIL_SHAPE_RE = /^[^\s@"\\<>(),;:[\]]+@[^\s@"\\<>(),;:[\]]+\.[^\s@"\\<>(),;:[\]]+$/;
 
@@ -24,9 +24,12 @@ export interface StagedRecipient {
 
 export interface BulkInviteEditorProps {
   readonly action: FormAction;
+  readonly preApproveAction?: FormAction;
   readonly roleOptions: readonly { readonly value: string; readonly label: string }[];
   readonly inviteDomains?: readonly string[];
   readonly existingEmails?: ReadonlySet<string>;
+  readonly eligibleEmails?: ReadonlySet<string>;
+  readonly defaultDelivery?: 'send-invite' | 'pre-approve';
   readonly variant: 'workspace' | 'minimal';
   readonly renderLegacyRolePicker?: (role: string, setRole: (role: string) => void) => ReactNode;
 }
@@ -50,9 +53,12 @@ function statusBadgeLabel(status: StagedRecipientStatus): string {
 
 export function BulkInviteEditor({
   action,
+  preApproveAction,
   roleOptions,
   inviteDomains = [],
   existingEmails,
+  eligibleEmails,
+  defaultDelivery = 'send-invite',
   variant,
   renderLegacyRolePicker,
 }: BulkInviteEditorProps): ReactNode {
@@ -63,9 +69,29 @@ export function BulkInviteEditor({
   const [draftText, setDraftText] = useState('');
   const [staged, setStaged] = useState<StagedRecipient[]>([]);
   const [role, setRole] = useState<string>(MEMBER_ROLE);
+  const [delivery, setDelivery] = useState<'send-invite' | 'pre-approve'>(
+    preApproveAction ? defaultDelivery : 'send-invite',
+  );
   const [stageNotice, setStageNotice] = useState<{ readonly tone: 'info' | 'warn'; readonly text: string } | null>(null);
-  const [result, run, pending] = useActionState(action, null);
+  const [inviteRes, runInvite, sendingInvite] = useActionState(action, null);
+  const [preApproveRes, runPreApprove, savingPreApprove] = useActionState(
+    preApproveAction ?? unavailableFormAction,
+    null,
+  );
   const handledResultRef = useRef<InviteManyResult | null>(null);
+
+  useEffect(() => {
+    if (preApproveAction) {
+      setDelivery(defaultDelivery);
+    } else {
+      setDelivery('send-invite');
+    }
+  }, [defaultDelivery, preApproveAction]);
+
+  const isPreApprove = Boolean(preApproveAction) && delivery === 'pre-approve';
+  const result = isPreApprove ? preApproveRes : inviteRes;
+  const run = isPreApprove ? runPreApprove : runInvite;
+  const pending = sendingInvite || savingPreApprove;
 
   // Remove invited or already-existing addresses from the staged list after a successful submit,
   // keeping any unsent/failed rows so the admin can retry just the remainder.
@@ -396,6 +422,7 @@ export function BulkInviteEditor({
                 const domain = row.email.slice(row.email.lastIndexOf('@') + 1);
                 const isOutside = domains.length > 0 && !domains.includes(domain);
                 const alreadyInDirectory = existingEmails?.has(row.email) ?? false;
+                const alreadyEligible = eligibleEmails?.has(row.email) ?? false;
                 const hasName = row.firstName.trim() !== '' || row.lastName.trim() !== '';
                 const hasOriginal = row.originalFirstName !== '' || row.originalLastName !== '';
                 const canRestore = !hasName && hasOriginal;
@@ -419,6 +446,11 @@ export function BulkInviteEditor({
                         {alreadyInDirectory ? (
                           <span className={isWorkspace ? 'ak-ad-bulk-tag' : 'ak-bulk-tag'} data-status="exists">
                             Already in directory
+                          </span>
+                        ) : null}
+                        {alreadyEligible && !alreadyInDirectory ? (
+                          <span className={isWorkspace ? 'ak-ad-bulk-tag' : 'ak-bulk-tag'} data-status="eligible">
+                            Already pre-approved
                           </span>
                         ) : null}
                       </div>
@@ -526,6 +558,42 @@ export function BulkInviteEditor({
         </>
       )}
 
+      {isWorkspace && preApproveAction ? (
+        <fieldset className="ak-ad-delivery-choice">
+          <legend>How to add these people</legend>
+          <label className="ak-ad-delivery-opt" data-selected={delivery === 'pre-approve' ? 'true' : undefined}>
+            <input
+              type="radio"
+              name={`${baseId}-delivery`}
+              value="pre-approve"
+              checked={delivery === 'pre-approve'}
+              onChange={() => setDelivery('pre-approve')}
+            />
+            <span>
+              <strong>Pre-approve for self sign-in (don’t email yet)</strong>
+              <small>
+                They can go to <code>/sign-in</code> anytime and request a code themselves, or you can select them later to send an invite. No 7-day expiry.
+              </small>
+            </span>
+          </label>
+          <label className="ak-ad-delivery-opt" data-selected={delivery === 'send-invite' ? 'true' : undefined}>
+            <input
+              type="radio"
+              name={`${baseId}-delivery`}
+              value="send-invite"
+              checked={delivery === 'send-invite'}
+              onChange={() => setDelivery('send-invite')}
+            />
+            <span>
+              <strong>Send invite emails now</strong>
+              <small>
+                Creates accounts immediately and emails branded invitations (expire in 7 days if unused).
+              </small>
+            </span>
+          </label>
+        </fieldset>
+      ) : null}
+
       {outside.length > 0 ? (
         <label className={isWorkspace ? 'ak-ad-inline-check ak-ad-warn-check' : 'ak-field ak-warn'}>
           <input type="checkbox" name={F.confirmedOutside} value={outside.join('\n')} required />
@@ -555,10 +623,16 @@ export function BulkInviteEditor({
         disabled={pending || count === 0 || count > INVITE_MANY_MAX || (staged.length > 0 && draftHasInvalid)}
       >
         {pending
-          ? 'Sending…'
-          : count > 0
-            ? `Send ${count} ${count === 1 ? 'invite' : 'invites'}`
-            : 'Send invites'}
+          ? isPreApprove
+            ? 'Pre-approving…'
+            : 'Sending…'
+          : isPreApprove
+            ? count > 0
+              ? `Pre-approve ${count} ${count === 1 ? 'person' : 'people'} (no email)`
+              : 'Pre-approve (no email)'
+            : count > 0
+              ? `Send ${count} ${count === 1 ? 'invite' : 'invites'}`
+              : 'Send invites'}
       </button>
       <ActionResultMessage result={result} />
     </form>

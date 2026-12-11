@@ -247,6 +247,9 @@ const DONE: Readonly<Record<string, string>> = {
   'settings.inviteWelcomeNote': 'updated the invite email welcome note',
   'settings.email.sendTest': 'sent a test email to',
   'settings.releaseNotes': 'updated release notes',
+  'people.eligible.add': 'pre-approved',
+  'people.eligible.remove': 'removed from pre-approved',
+  'people.eligible.claim': 'provisioned pre-approved account for',
 };
 
 const TRIED: Readonly<Record<string, string>> = {
@@ -286,6 +289,9 @@ const TRIED: Readonly<Record<string, string>> = {
   'settings.inviteWelcomeNote': 'tried to update the invite email welcome note',
   'settings.email.sendTest': 'tried to send a test email to',
   'settings.releaseNotes': 'tried to update release notes',
+  'people.eligible.add': 'tried to pre-approve',
+  'people.eligible.remove': 'tried to remove from pre-approved',
+  'people.eligible.claim': 'tried to provision pre-approved account for',
 };
 
 /** How the Activity page names a system actor. */
@@ -293,6 +299,7 @@ const SYSTEM_ACTORS: Readonly<Record<string, string>> = {
   'system:sign-up': 'The sign-up form',
   'system:unverified-sweep': 'Scheduled job',
   'system:invite-expiry': 'Scheduled job',
+  'system:pre-approved': 'Pre-approved sign-in',
 };
 
 const isResourceRoleName = (value: unknown): value is ResourceRole => typeof value === 'string' && value in RESOURCE_ROLE_LABEL;
@@ -410,6 +417,18 @@ export function describeActivity(
       const listed = typeof e.after === 'object' && e.after !== null ? (e.after as { requests?: unknown }).requests : undefined;
       const n = Array.isArray(listed) ? listed.length : undefined;
       target = n === undefined ? 'requests all at once' : `${n} ${n === 1 ? 'request' : 'requests'} all at once`;
+      break;
+    }
+    case 'people.eligible.add':
+    case 'people.eligible.remove': {
+      const listed = typeof e.after === 'object' && e.after !== null ? (e.after as { emails?: unknown }).emails : undefined;
+      const emails = Array.isArray(listed) ? (listed as unknown[]) : undefined;
+      target =
+        emails === undefined
+          ? 'pre-approved people'
+          : emails.length === 1 && typeof emails[0] === 'string'
+            ? emails[0]
+            : `${emails.length} pre-approved people`;
       break;
     }
     case 'account.delete':

@@ -87,3 +87,11 @@ export {
   type AccountNoticeRouteConfig,
   type AccountNoticeBody,
 } from './notices.js';
+export {
+  createPreApprovedSignInRoute,
+  PRE_APPROVED_SIGN_IN_PATH,
+  type PreApprovedSignInRoute,
+  type PreApprovedSignInRouteConfig,
+  type PreApprovedSignInBody,
+  type PreApprovedSignInResult,
+} from './pre-approved-route.js';

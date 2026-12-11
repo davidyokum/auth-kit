@@ -53,6 +53,7 @@ import { PendingRequestsBadge } from './PendingRequestsPanel.js';
 
 export { AdminNav, type AdminNavItem, type AdminNavProps } from './AdminNav.js';
 export { PeopleWorkspace, type PeopleWorkspaceActions, type PeopleWorkspaceExtraTab, type PeopleWorkspaceProps } from './PeopleWorkspace.js';
+export { PreApprovedPanel, type PreApprovedPanelProps } from './PreApprovedPanel.js';
 export { RoleMatrixPanel, type RoleMatrixPanelProps } from './RoleMatrixPanel.js';
 export { EditRequestsPanel, type EditRequestsPanelProps } from './EditRequestsPanel.js';
 export { ActivityWorkspace, type ActivityExtraTab, type ActivityWorkspaceProps } from './ActivityWorkspace.js';

@@ -302,8 +302,27 @@ describe('Packaged Admin Workspaces SSR & markup guarantees', () => {
       h(PeopleWorkspace, {
         viewer: { sub: 'o-1', groups: ['owner'], capabilities: ['people.read', 'people.manage', 'settings.security'] },
         people,
+        eligiblePeople: [
+          {
+            email: 'ada.lovelace@example.org',
+            firstName: 'Ada',
+            lastName: 'Lovelace',
+            role: 'member',
+            addedAt: '2026-12-10T12:00:00.000Z',
+            addedBySub: 'o-1',
+          },
+        ],
         accessRequests: { state: 'off' },
-        actions: { invite: noop, changeRole: noop, saveProfile: noop, saveRolePolicy: noop },
+        actions: {
+          invite: noop,
+          inviteMany: noop,
+          preApproveMany: noop,
+          inviteEligible: noop,
+          removeEligible: noop,
+          changeRole: noop,
+          saveProfile: noop,
+          saveRolePolicy: noop,
+        },
         roleCatalog: STARTER_ROLE_CATALOG,
         rolePolicy: { policy: { overrides: {}, customRoles: [], assignmentsBySub: {} }, version: 1, updatedAt: null, updatedBy: null },
         roleUpgradeRequests: [],
